@@ -55,6 +55,9 @@ type builder struct {
 	whens []whenComment
 	// dry are the functions found to lead to no operation.
 	dry map[resolve.Target]bool
+	// classes are the classes of the project: calling one makes an instance,
+	// and its body is a definition, not something that runs.
+	classes map[resolve.Target]bool
 	// skipped are the lines of the statements a does or an ignore comment
 	// stands for: the calls on them are not entered.
 	skipped map[resolve.Target]lineSet
@@ -97,6 +100,7 @@ func newBuilder(input Input) *builder {
 		branches: map[resolve.Target][]model.Branch{},
 		dry:      map[resolve.Target]bool{},
 		skipped:  map[resolve.Target]lineSet{},
+		classes:  map[resolve.Target]bool{},
 	}
 
 	b.indexComments(input)
@@ -177,6 +181,12 @@ func (b *builder) ignore(comment model.Comment) {
 
 func (b *builder) indexFiles(files []model.SourceFile) {
 	for _, file := range files {
+		for _, symbol := range file.Symbols {
+			if symbol.Kind == model.Class {
+				b.classes[resolve.Target{File: file.Path, Symbol: symbol.Qualified}] = true
+			}
+		}
+
 		for index := range file.Calls {
 			call := &file.Calls[index]
 			target := resolve.Target{File: file.Path, Symbol: call.In}

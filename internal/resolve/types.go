@@ -53,7 +53,33 @@ func (r *Resolver) typeOf(
 	scope, annotation string,
 	hops int,
 ) entity {
-	return r.named(u, scope, r.conventions.TypeName(annotation), hops)
+	return r.alias(
+		r.named(u, scope, r.conventions.TypeName(annotation), hops),
+		hops,
+	)
+}
+
+// alias follows a name that is assigned a type, such as
+// Deps = Annotated[Services, Depends(get_services)], to the type it stands for.
+func (r *Resolver) alias(found entity, hops int) entity {
+	if found.kind != kindConstant || hops > r.depth {
+		return found
+	}
+
+	definitions := found.unit.constants[found.name]
+	if len(definitions) != 1 || definitions[0].Kind == model.StringValue ||
+		definitions[0].Kind == model.NumberValue {
+		return found
+	}
+
+	target := r.typeOf(
+		found.unit, parent(found.name), definitions[0].Value, hops+1,
+	)
+	if target.kind == kindNone && target.external == "" {
+		return found
+	}
+
+	return target
 }
 
 func (r *Resolver) named(u *unit, scope, name string, hops int) entity {

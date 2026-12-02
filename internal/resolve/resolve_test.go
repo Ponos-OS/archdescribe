@@ -489,3 +489,37 @@ func TestAVariableDefinedFromItselfTerminates(t *testing.T) {
 	p.assertUnresolved("loop.py", "session.commit", "")
 	p.assertUnresolved("loop.py", "a.go", "")
 }
+
+func TestAMemberAClassInheritsFromAnOutsideBaseIsOutsideToo(t *testing.T) {
+	p := newProject(t, 8, map[string]string{
+		"src/shop/__init__.py": "",
+		"src/shop/models.py":   "from pydantic import BaseModel\n\n\nclass Profile(BaseModel):\n    name: str\n",
+		"src/shop/service.py":  "from .models import Profile\n\n\ndef change(profile: Profile):\n    profile.model_copy()\n    profile.missing_member()\n",
+	})
+
+	got := p.resolver.Reference(
+		"src/shop/service.py",
+		"change",
+		"profile.model_copy",
+	)
+	if got.Kind != resolve.External ||
+		got.External != "pydantic.BaseModel.model_copy" {
+		t.Errorf("model_copy = %+v, want pydantic.BaseModel.model_copy", got)
+	}
+}
+
+func TestAParameterTypedByAnAliasOfAnAnnotatedTypeReachesTheClass(
+	t *testing.T,
+) {
+	p := newProject(t, 8, map[string]string{
+		"src/shop/__init__.py": "",
+		"src/shop/deps.py":     "from typing import Annotated\n\nfrom fastapi import Depends\n\n\nclass Broker:\n    def publish(self):\n        pass\n\n\nclass Services:\n    broker: Broker\n\n\ndef get_services():\n    pass\n\n\nDeps = Annotated[Services, Depends(get_services)]\n",
+		"src/shop/router.py":   "from .deps import Deps\n\n\ndef start(services: Deps):\n    services.broker.publish()\n",
+	})
+
+	p.assertCall(
+		"src/shop/router.py",
+		"services.broker.publish",
+		"src/shop/deps.py:Broker.publish",
+	)
+}

@@ -447,3 +447,66 @@ func TestBuiltinsAndOutsideCallsAreNotListedAsUnresolved(t *testing.T) {
 
 	assertEqual(t, "reasons", reasons(found), nil)
 }
+
+const orchestratorSource = `from sqlalchemy.ext.asyncio import AsyncSession
+
+
+class Nests:
+    session: AsyncSession
+
+    # <archdescribe:does db.read="nest_members" via="PostgreSQL" />
+    def role_in(self):
+        self.session.execute()
+
+    # <archdescribe:does db.insert="tasks" via="PostgreSQL" />
+    def create_task(self):
+        self.role_in()
+        self.session.add()
+        self.session.flush()
+
+
+# <archdescribe:entry http="POST /tasks" />
+def handle(nests: Nests):
+    nests.create_task()
+`
+
+func TestAFunctionACommentDeclaresStillFollowsItsCallsIntoTheProject(
+	t *testing.T,
+) {
+	found := only(t, buildWatching(
+		t, 0, []string{"sqlalchemy"},
+		map[string]string{"shop.py": orchestratorSource},
+	))
+
+	assertEqual(t, "operations", operations(found), []string{
+		"db.insert tasks",
+		"db.read nest_members",
+	})
+
+	if len(found.Watched) != 0 {
+		t.Errorf(
+			"watched = %+v, want none: the comments cover both bodies",
+			found.Watched,
+		)
+	}
+}
+
+const routeSource = `class Persistor:
+    # <archdescribe:does http.call="GET /profiles/{profile_id}" via="persistor" />
+    def get_profile(self, profile_id):
+        pass
+
+
+# <archdescribe:entry http="GET /profiles/{profile_id}" />
+def show(persistor: Persistor, profile_id):
+    persistor.get_profile(profile_id)
+`
+
+func TestARouteTemplateInAnHTTPCallKeepsItsBraces(t *testing.T) {
+	found := only(t, build(t, 0, map[string]string{"shop.py": routeSource}))
+
+	assertEqual(t, "operations", operations(found), []string{
+		"http.call GET /profiles/{profile_id}",
+	})
+	assertEqual(t, "reasons", reasons(found), nil)
+}

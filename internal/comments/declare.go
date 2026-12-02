@@ -8,6 +8,7 @@ import (
 
 // validateDoes checks a does: one kind of operation with its target, the
 // system, and, on a function, that every {name} in the target is a parameter.
+// An http.call is the exception: its {name}s are those of the route.
 func (r *reader) validateDoes(
 	attributes map[string]string,
 	covers model.Span,
@@ -25,7 +26,7 @@ func (r *reader) validateDoes(
 		problems = append(problems, "does needs via, the system it talks to")
 	}
 
-	if covers.Symbol != "" {
+	if covers.Symbol != "" && kinds[0] != string(model.HTTPCall) {
 		problems = append(
 			problems,
 			r.placeholders(attributes[kinds[0]], covers.Symbol)...,

@@ -216,8 +216,43 @@ func (r *Resolver) classMember(
 		return held
 	}
 
-	for _, base := range symbol.Bases {
+	if found := r.fromBases(
+		class,
+		symbol.Bases,
+		name,
+		hops,
+		seen,
+	); found.kind != kindNone ||
+		found.external != "" {
+		return found
+	}
+
+	return noEntity(fmt.Sprintf(
+		"%s has no %s, and neither has a base class in the project",
+		class.name,
+		name,
+	))
+}
+
+// fromBases looks for name on the base classes, left to right. A member of a
+// base class from outside the project is outside the project too.
+func (r *Resolver) fromBases(
+	class entity,
+	bases []string,
+	name string,
+	hops int,
+	seen map[string]bool,
+) entity {
+	outside := noEntity("")
+
+	for _, base := range bases {
 		baseClass := r.path(class.unit, "", strings.Split(base, "."), hops+1)
+		if baseClass.kind == kindNone && baseClass.external != "" {
+			outside = externalEntity(dotted(baseClass.external, name))
+
+			continue
+		}
+
 		if baseClass.kind != kindSymbol {
 			continue
 		}
@@ -227,16 +262,12 @@ func (r *Resolver) classMember(
 			name,
 			hops+1,
 			seen,
-		); found.kind != kindNone {
+		); found.kind != kindNone || found.external != "" {
 			return found
 		}
 	}
 
-	return noEntity(fmt.Sprintf(
-		"%s has no %s, and neither has a base class in the project",
-		class.name,
-		name,
-	))
+	return outside
 }
 
 // path binds a dotted name seen inside the symbol in of unit u.

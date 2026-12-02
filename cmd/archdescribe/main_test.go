@@ -97,3 +97,35 @@ func TestCheckFailsWithTheLineOfEachProblemAndPassesWithNone(t *testing.T) {
 		t.Errorf("error = %v, want the check to fail with 1 problem", err)
 	}
 }
+
+func TestInitWritesAConfigurationTheToolAcceptsAndNeverReplacesOne(
+	t *testing.T,
+) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "archdescribe.yaml")
+
+	if err := os.Mkdir(filepath.Join(dir, "src"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+
+	var out bytes.Buffer
+	if err := run([]string{"init", "--config", path}, &out); err != nil {
+		t.Fatal(err)
+	}
+
+	if !strings.Contains(out.String(), "wrote "+path) {
+		t.Errorf("output = %q, want it to name the file", out.String())
+	}
+
+	if err := run(
+		[]string{"check", "--config", path},
+		&bytes.Buffer{},
+	); err != nil {
+		t.Errorf("the starter configuration was rejected: %v", err)
+	}
+
+	err := run([]string{"init", "--config", path}, &bytes.Buffer{})
+	if err == nil || !strings.Contains(err.Error(), "already exists") {
+		t.Errorf("error = %v, want one saying the file already exists", err)
+	}
+}

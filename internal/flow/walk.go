@@ -29,6 +29,10 @@ type walker struct {
 	reported  map[string]bool
 	cuts      int
 	truncated bool
+	// covered is true while the body of a function a comment declares is
+	// walked: what that body calls outside the project is what the comment
+	// says, so none of it is reported.
+	covered bool
 }
 
 func (b *builder) walk(entry model.EntryPoint) model.Flow {
@@ -51,25 +55,28 @@ func (b *builder) walk(entry model.EntryPoint) model.Flow {
 	return w.flow
 }
 
-// enter walks the body of a function, or, for a function that a comment
-// declares as a whole, adds what the comment says.
+// enter walks the body of a function. For a function that a comment declares
+// as a whole, what the comment says comes first, and the body is still
+// followed into the project's own functions.
 func (w *walker) enter(
 	target resolve.Target,
 	scope values,
 	when []string,
 	depth int,
 ) {
-	if operations, wrapper := w.wrappers[target]; wrapper {
-		for _, operation := range operations {
-			w.place(operation, target, scope, when)
-		}
-
-		return
-	}
-
 	if w.ignored[target] {
 		return
 	}
+
+	operations, wrapper := w.wrappers[target]
+	for _, operation := range operations {
+		w.place(operation, target, scope, when)
+	}
+
+	previous := w.covered
+	w.covered = wrapper
+
+	defer func() { w.covered = previous }()
 
 	w.onPath[target] = true
 	defer delete(w.onPath, target)
@@ -124,7 +131,7 @@ func (w *walker) descend(
 		return
 	}
 
-	if w.dry[target] {
+	if w.dry[target] || w.classes[target] {
 		return
 	}
 
@@ -156,6 +163,10 @@ func (w *walker) descend(
 }
 
 func (w *walker) unresolved(file string, call model.Call, reason string) {
+	if w.covered {
+		return
+	}
+
 	at := model.Location{File: file, Line: call.Line}
 
 	reference := w.resolver.Reference(file, call.In, call.Callee)
@@ -176,7 +187,7 @@ func (w *walker) unresolved(file string, call model.Call, reason string) {
 func (w *walker) worthReporting(file, in, callee string) bool {
 	head, _, _ := strings.Cut(callee, ".")
 
-	if w.resolver.IsReceiver(head) || w.resolver.IsParameter(file, in, head) {
+	if w.resolver.IsReceiver(head) {
 		return true
 	}
 
@@ -242,8 +253,12 @@ func (w *walker) place(
 		return
 	}
 
-	parameters := w.resolver.Parameters(function)
-	target, missing := fill(operation.Target, parameters, scope)
+	target, missing := operation.Target, []string(nil)
+	if operation.Kind != model.HTTPCall {
+		target, missing = fill(
+			operation.Target, w.resolver.Parameters(function), scope,
+		)
+	}
 
 	for _, name := range missing {
 		reason := scope.why[name]
