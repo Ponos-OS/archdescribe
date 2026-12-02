@@ -1,0 +1,75 @@
+{
+  "archdescribeVersion": "0.1.0",
+  "name": "orders-api",
+  "language": "python",
+  "entryPoints": [
+    {
+      "id": "POST /orders",
+      "kind": "http",
+      "method": "POST",
+      "path": "/orders",
+      "handler": "orders_api.routes.create_order",
+      "summary": "Place an order",
+      "location": { "file": "src/routes.py", "line": 21 }
+    },
+    {
+      "id": "GET /orders/{order_id}",
+      "kind": "http",
+      "method": "GET",
+      "path": "/orders/{order_id}",
+      "handler": "orders_api.routes.get_order",
+      "location": { "file": "src/routes.py", "line": 48 }
+    }
+  ],
+  "operations": [
+    {
+      "entryPoint": "POST /orders",
+      "kind": "db.insert",
+      "target": "orders",
+      "system": "PostgreSQL",
+      "origin": "detected",
+      "location": { "file": "src/routes.py", "line": 27 }
+    },
+    {
+      "entryPoint": "POST /orders",
+      "kind": "broker.publish",
+      "target": "OrderPlaced",
+      "system": "RabbitMQ",
+      "payload": "OrderPlacedMessage",
+      "origin": "detected",
+      "location": { "file": "src/routes.py", "line": 31 }
+    },
+    {
+      "entryPoint": "POST /orders",
+      "kind": "http.call",
+      "target": "https://api.stripe.com/v1/charges",
+      "system": "api.stripe.com",
+      "origin": "declared",
+      "location": { "file": "src/routes.py", "line": 24 }
+    },
+    {
+      "entryPoint": "GET /orders/{order_id}",
+      "kind": "cache.read",
+      "target": "order:{order_id}",
+      "system": "Redis",
+      "origin": "detected",
+      "location": { "file": "src/routes.py", "line": 52 }
+    },
+    {
+      "entryPoint": "GET /orders/{order_id}",
+      "kind": "db.read",
+      "target": "orders",
+      "system": "postgresql",
+      "origin": "detected",
+      "location": { "file": "src/routes.py", "line": 55 }
+    }
+  ],
+  "unresolved": [
+    {
+      "entryPoint": "GET /orders/{order_id}",
+      "reason": "the receiver of audit.record is not a known type",
+      "location": { "file": "src/routes.py", "line": 58 }
+    }
+  ],
+  "comments": []
+}

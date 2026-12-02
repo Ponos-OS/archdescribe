@@ -1,0 +1,7 @@
+{
+  "archdescribeVersion": "0.1.0",
+  "services": [
+    { "name": "orders-api", "file": "orders-api.json" },
+    { "name": "billing", "file": "billing.json" }
+  ]
+}

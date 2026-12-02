@@ -1,0 +1,35 @@
+{
+  "archdescribeVersion": "0.1.0",
+  "name": "billing",
+  "language": "python",
+  "entryPoints": [
+    {
+      "id": "POST /invoices",
+      "kind": "http",
+      "method": "POST",
+      "path": "/invoices",
+      "handler": "billing.routes.create_invoice",
+      "location": { "file": "src/routes.py", "line": 12 }
+    }
+  ],
+  "operations": [
+    {
+      "entryPoint": "POST /invoices",
+      "kind": "broker.consume",
+      "target": "OrderPlaced",
+      "system": "RabbitMQ",
+      "origin": "detected",
+      "location": { "file": "src/routes.py", "line": 15 }
+    },
+    {
+      "entryPoint": "POST /invoices",
+      "kind": "db.update",
+      "target": "invoices",
+      "system": "PostgreSQL",
+      "origin": "detected",
+      "location": { "file": "src/routes.py", "line": 19 }
+    }
+  ],
+  "unresolved": [],
+  "comments": []
+}

@@ -1,0 +1,48 @@
+id: no-slice-param-mutation
+language: go
+severity: error
+message: >-
+  $P is a slice parameter and writing to it changes the caller's data; use
+  slices.Clone, or ignore it by adding a
+  '// ast-grep-ignore: no-slice-param-mutation' comment on top of it
+rule:
+  all:
+    - any:
+        - kind: assignment_statement
+          has:
+            field: left
+            has:
+              kind: index_expression
+              has: { field: operand, kind: identifier, pattern: $P }
+        - kind: inc_statement
+          has:
+            kind: index_expression
+            has: { field: operand, kind: identifier, pattern: $P }
+        - kind: dec_statement
+          has:
+            kind: index_expression
+            has: { field: operand, kind: identifier, pattern: $P }
+        - kind: call_expression
+          all:
+            - has:
+                field: function
+                regex: ^(copy|clear|slices\.(Sort|SortFunc|SortStableFunc|Reverse)|sort\.(Slice|SliceStable|Ints|Strings))$
+            - has:
+                field: arguments
+                has: { nthChild: 1, kind: identifier, pattern: $P }
+    - inside:
+        stopBy: end
+        any:
+          - kind: function_declaration
+          - kind: method_declaration
+          - kind: func_literal
+        has:
+          field: parameters
+          has:
+            any:
+              - kind: parameter_declaration
+                all:
+                  - has: { field: type, kind: slice_type }
+                  - has: { kind: identifier, pattern: $P }
+              - kind: variadic_parameter_declaration
+                has: { field: name, pattern: $P }
