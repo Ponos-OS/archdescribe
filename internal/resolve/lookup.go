@@ -162,8 +162,8 @@ func (r *Resolver) member(from entity, name string, hops int) entity {
 	case kindSymbol:
 		return r.classMember(from, name, hops+1, map[string]bool{})
 	case kindConstant, kindLocal:
-		if class, ok := r.constructed(from, hops); ok {
-			return r.classMember(class, name, hops+1, map[string]bool{})
+		if typed, ok := r.constructed(from, hops); ok {
+			return r.member(typed, name, hops+1)
 		}
 
 		return noEntity(fmt.Sprintf(
@@ -210,6 +210,10 @@ func (r *Resolver) classMember(
 
 	if found, found2 := class.unit.defined(class.name + "." + name); found2 {
 		return found
+	}
+
+	if held, ok := r.fieldOf(class, name, hops); ok {
+		return held
 	}
 
 	for _, base := range symbol.Bases {
@@ -272,7 +276,15 @@ func (r *Resolver) head(
 		}, parts[1:]
 	}
 
+	if annotation, found := parameterAnnotation(u, in, parts[0]); found {
+		return r.typeOf(u, in, annotation, hops), parts[1:]
+	}
+
 	if local, found := localVariable(u, in, parts[0]); found {
+		return local, parts[1:]
+	}
+
+	if local, found := localConstant(u, in, parts[0]); found {
 		return local, parts[1:]
 	}
 
@@ -302,15 +314,15 @@ func (r *Resolver) constructed(variable entity, hops int) (entity, bool) {
 		return noEntity(""), false
 	}
 
-	found := r.path(
+	result := r.resultOf(r.path(
 		variable.unit,
 		calls[0].In,
 		strings.Split(calls[0].Callee, "."),
 		hops+1,
-	)
+	), hops)
 
-	if symbol, ok := found.symbol(); ok && symbol.Kind == model.Class {
-		return found, true
+	if result.kind == kindSymbol || result.external != "" {
+		return result, true
 	}
 
 	return noEntity(""), false

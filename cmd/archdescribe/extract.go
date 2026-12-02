@@ -32,10 +32,23 @@ func newExtractCommand(
 				)
 			}
 
+			for _, problem := range report.CommentProblems {
+				command.PrintErrf(
+					"%s: %s:%d: %s\n",
+					problem.Service,
+					problem.File,
+					problem.Line,
+					problem.Message,
+				)
+			}
+
 			_, err = fmt.Fprintf(
 				command.OutOrStdout(),
-				"read %d files, %d syntax errors, found %d entry points\n",
-				report.Files, len(report.SyntaxErrors), report.EntryPoints,
+				"read %d files, %d syntax errors, found %d entry points and %d operations\n",
+				report.Files,
+				len(report.SyntaxErrors),
+				report.EntryPoints,
+				report.Operations,
 			)
 			if err != nil {
 				return fmt.Errorf("writing the summary: %w", err)

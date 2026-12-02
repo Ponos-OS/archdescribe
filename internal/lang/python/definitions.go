@@ -78,6 +78,7 @@ func (e *extractor) definition(
 		Kind:       e.symbolKind(node, sc),
 		Name:       e.text(name),
 		Line:       line(node),
+		EndLine:    int(node.EndPoint().Row) + 1,
 		Decorators: decorators,
 	}
 	symbol.Qualified = qualify(sc.qualified, symbol.Name)
@@ -89,6 +90,8 @@ func (e *extractor) definition(
 	} else {
 		symbol.Async = node.ChildCount() > 0 &&
 			node.Child(0).Type(e.language) == "async"
+
+		symbol.Parameters = e.parameters(e.field(node, "parameters"))
 
 		if returns := e.field(node, "return_type"); returns != nil {
 			symbol.Returns = e.text(returns)
@@ -111,7 +114,7 @@ func (e *extractor) docstring(body *gotreesitter.Node) string {
 		text = text.NamedChild(0)
 	}
 
-	if text.Type(e.language) != "string" {
+	if text.Type(e.language) != nodeString {
 		return ""
 	}
 

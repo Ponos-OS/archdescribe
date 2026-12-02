@@ -31,14 +31,25 @@ func OperationKinds() []OperationKind {
 
 type Origin string
 
-const (
-	Detected Origin = "detected"
-	Declared Origin = "declared"
-)
+const Declared Origin = "declared"
 
 type EntryPointKind string
 
-const HTTP EntryPointKind = "http"
+const (
+	HTTP     EntryPointKind = "http"
+	Message  EntryPointKind = "message"
+	Schedule EntryPointKind = "schedule"
+	Command  EntryPointKind = "command"
+)
+
+// Span is the code a comment, an operation or an entry point is about: a
+// whole function (Symbol, with its first and last line), or the lines of the
+// statement a comment sits above.
+type Span struct {
+	Symbol string `json:"symbol,omitempty"`
+	From   int    `json:"from"`
+	To     int    `json:"to"`
+}
 
 // Location is a position in the source of a service, relative to its root.
 type Location struct {
@@ -76,9 +87,10 @@ type EntryPoint struct {
 	Path    string         `json:"path"`
 	Handler string         `json:"handler"`
 	Summary string         `json:"summary,omitempty"`
-	// Hidden is true when the framework leaves the entry point out of the
-	// service's published API description.
-	Hidden   bool     `json:"hidden,omitempty"`
+	// Origin is Declared for an entry comment. For a message, a schedule or
+	// a command, Method is CONSUME, SCHEDULE or RUN and Path is the queue, the
+	// schedule or the command.
+	Origin   Origin   `json:"origin"`
 	Location Location `json:"location"`
 }
 
@@ -91,7 +103,13 @@ type Operation struct {
 	System     string        `json:"system"`
 	Payload    string        `json:"payload,omitempty"`
 	Origin     Origin        `json:"origin"`
-	Location   Location      `json:"location"`
+	// In is the qualified name of the function the comment of the operation
+	// is in, in the file of Location. Covers is the code it is about: a whole
+	// function (a wrapper, whose Target may hold {parameter}s that each call
+	// fills in), or the lines of a statement.
+	In       string   `json:"in,omitempty"`
+	Covers   Span     `json:"covers"`
+	Location Location `json:"location"`
 }
 
 // Unresolved is a call extract could not bind to anything.
@@ -101,11 +119,14 @@ type Unresolved struct {
 	Location   Location `json:"location"`
 }
 
-// Comment is a parsed archdescribe comment.
+// Comment is a parsed archdescribe comment. Location is where its opening tag
+// is, In the function it is written in, and Covers the code it is about.
 type Comment struct {
 	Tag        string            `json:"tag"`
 	Attributes map[string]string `json:"attributes,omitempty"`
 	Body       string            `json:"body,omitempty"`
+	In         string            `json:"in,omitempty"`
+	Covers     Span              `json:"covers"`
 	Location   Location          `json:"location"`
 }
 

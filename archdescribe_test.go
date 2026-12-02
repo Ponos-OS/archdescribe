@@ -10,8 +10,6 @@ import (
 	"go.uber.org/goleak"
 
 	"github.com/kasir-barati/archdescribe"
-	"github.com/kasir-barati/archdescribe/internal/detect"
-	"github.com/kasir-barati/archdescribe/internal/detect/fastapi"
 	"github.com/kasir-barati/archdescribe/internal/emit"
 	"github.com/kasir-barati/archdescribe/internal/emit/c4"
 	"github.com/kasir-barati/archdescribe/internal/lang"
@@ -43,9 +41,8 @@ outputs:
 
 func tool() archdescribe.Tool {
 	return archdescribe.Tool{
-		Emitters:  emit.NewRegistry(c4.Emitter{}),
-		Parsers:   lang.NewRegistry(python.New()),
-		Detectors: detect.NewRegistry(fastapi.New()),
+		Emitters: emit.NewRegistry(c4.Emitter{}),
+		Parsers:  lang.NewRegistry(python.New()),
 	}
 }
 
@@ -153,7 +150,7 @@ func TestExtractAndCheckValidateTheConfigurationFirst(t *testing.T) {
 
 	configPath := filepath.Join(dir, "archdescribe.yaml")
 	_, extractErr := tool().Extract(t.Context(), configPath)
-	checkErr := tool().Check(configPath)
+	_, checkErr := tool().Check(t.Context(), configPath)
 
 	for name, err := range map[string]error{"extract": extractErr, "check": checkErr} {
 		if err == nil ||
@@ -171,7 +168,7 @@ func extractedProject(t *testing.T) (string, archdescribe.Report) {
 
 	dir := project(t)
 	sources := map[string]string{
-		"orders-api/routes.py":  "from fastapi import APIRouter, FastAPI\n\nrouter = APIRouter()\napp = FastAPI()\napp.include_router(router, prefix=\"/v1\")\n\n\n@router.post(\"/orders\")\ndef create_order():\n    \"\"\"Places an order.\"\"\"\n    return {}\n",
+		"orders-api/routes.py":  "from fastapi import APIRouter\n\nrouter = APIRouter()\n\n\n# <archdescribe:entry http=\"POST /v1/orders\" title=\"Places an order.\" />\n@router.post(\"/orders\")\ndef create_order():\n    return {}\n",
 		"orders-api/broken.py":  "def broken(:\n    pass\n",
 		"orders-api/notes.txt":  "not python",
 		"orders-api/.gitignore": "ignored.py\n",
@@ -240,7 +237,7 @@ func TestExtractWritesTheFilesOfEveryServiceSortedByPath(t *testing.T) {
 	}
 }
 
-func TestExtractWritesTheEntryPointsTheDetectorsFound(t *testing.T) {
+func TestExtractWritesTheEntryPointsTheCommentsDeclare(t *testing.T) {
 	dir, report := extractedProject(t)
 
 	if report.EntryPoints != 1 {
@@ -262,7 +259,8 @@ func TestExtractWritesTheEntryPointsTheDetectorsFound(t *testing.T) {
 		Path:     "/v1/orders",
 		Handler:  "create_order",
 		Summary:  "Places an order.",
-		Location: model.Location{File: "routes.py", Line: 9},
+		Origin:   model.Declared,
+		Location: model.Location{File: "routes.py", Line: 8},
 	}
 
 	got := extracted.Services[0].EntryPoints
@@ -271,17 +269,10 @@ func TestExtractWritesTheEntryPointsTheDetectorsFound(t *testing.T) {
 	}
 }
 
-func TestExtractWithADetectorSwitchedOffFindsNoEntryPoints(t *testing.T) {
+func TestExtractFindsNoEntryPointInACodeWithoutEntryComments(t *testing.T) {
 	dir := project(t)
-
-	config := configFile + "detectors:\n  disable: [fastapi]\n"
-	if err := os.WriteFile(
-		filepath.Join(dir, "archdescribe.yaml"), []byte(config), 0o600,
-	); err != nil {
-		t.Fatal(err)
-	}
-
 	source := "from fastapi import FastAPI\n\napp = FastAPI()\n\n\n@app.get(\"/health\")\ndef health():\n    pass\n"
+
 	if err := os.WriteFile(
 		filepath.Join(dir, "orders-api", "main.py"), []byte(source), 0o600,
 	); err != nil {
@@ -294,48 +285,119 @@ func TestExtractWithADetectorSwitchedOffFindsNoEntryPoints(t *testing.T) {
 	}
 
 	if report.EntryPoints != 0 {
-		t.Errorf(
-			"found %d entry points, want none with fastapi disabled",
-			report.EntryPoints,
-		)
+		t.Errorf("found %d entry points, want none", report.EntryPoints)
 	}
 }
 
-func TestListDetectorsShowsEachOneWithItsOrigin(t *testing.T) {
+const commented = `class Cache:
+    # <archdescribe:does cache.read="userinfo:{key}" via="Redis" />
+    async def get(self, key):
+        pass
+
+
+# <archdescribe:entry http="GET /profile" title="Shows a profile" />
+async def profile(cache: Cache):
+    await cache.get("a")
+
+
+# <archdescribe:entry message="ResearchRequests" title="Research a profile" />
+async def handle(request):
+    # <archdescribe:does db.insert="runs" via="PostgreSQL" />
+    await save(request)
+`
+
+func TestExtractWritesTheDeclaredOperationsEntryPointsAndComments(
+	t *testing.T,
+) {
 	dir := project(t)
 
-	config := configFile + `detectors:
-  disable: [fastapi]
-  rules:
-    - name: publisher
-      call: shop.queues.Publisher.send
-      kind: broker.publish
-      target: 0
-`
-	path := filepath.Join(dir, "archdescribe.yaml")
-
-	if err := os.WriteFile(path, []byte(config), 0o600); err != nil {
+	if err := os.WriteFile(
+		filepath.Join(dir, "orders-api", "api.py"), []byte(commented), 0o600,
+	); err != nil {
 		t.Fatal(err)
 	}
 
-	got, err := tool().ListDetectors(path)
+	report, err := tool().Extract(
+		t.Context(), filepath.Join(dir, "archdescribe.yaml"),
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	want := []archdescribe.DetectorInfo{
-		{
-			Name: "fastapi", Origin: archdescribe.BuiltIn,
-			Language: "python", Disabled: true,
-		},
-		{
-			Name:   "publisher",
-			Origin: archdescribe.Configuration,
-			Detail: path + ":" + "20: shop.queues.Publisher.send is broker.publish",
-		},
+	if report.EntryPoints != 2 || report.Operations != 2 ||
+		len(report.CommentProblems) != 0 {
+		t.Errorf("report = %+v, want 2 entry points and 2 operations", report)
 	}
 
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("detectors = %+v, want %+v", got, want)
+	extracted, err := model.Read(
+		filepath.Join(dir, "extracted"), archdescribe.Version,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	assertDeclared(t, extracted.Services[0])
+}
+
+func assertDeclared(t *testing.T, service model.Service) {
+	t.Helper()
+
+	entries := make([]string, len(service.EntryPoints))
+	for i, entry := range service.EntryPoints {
+		entries[i] = string(entry.Origin) + " " + entry.ID
+	}
+
+	if want := []string{
+		"declared GET /profile", "declared CONSUME ResearchRequests",
+	}; !reflect.DeepEqual(entries, want) {
+		t.Errorf("entry points = %q, want %q", entries, want)
+	}
+
+	operations := make([]string, len(service.Operations))
+	for i, operation := range service.Operations {
+		operations[i] = operation.Target + " in " + operation.In
+	}
+
+	if want := []string{
+		"userinfo:{key} in Cache.get", "runs in handle",
+	}; !reflect.DeepEqual(operations, want) || len(service.Comments) != 4 {
+		t.Errorf(
+			"operations = %q, comments = %d", operations, len(service.Comments),
+		)
+	}
+}
+
+func TestCheckReportsWhatIsWrongWithTheCommentsAndExtractDoesNotFail(
+	t *testing.T,
+) {
+	dir := project(t)
+	path := filepath.Join(dir, "archdescribe.yaml")
+	wrong := "# <archdescribe:does db.read=\"x\" />\ndef f():\n    pass\n"
+
+	if err := os.WriteFile(
+		filepath.Join(dir, "orders-api", "wrong.py"), []byte(wrong), 0o600,
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	checked, err := tool().Check(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(checked.CommentProblems) != 1 ||
+		checked.CommentProblems[0].File != "wrong.py" ||
+		checked.CommentProblems[0].Line != 1 ||
+		checked.CommentProblems[0].Message != "does needs via, the system it talks to" {
+		t.Errorf("problems = %+v", checked.CommentProblems)
+	}
+
+	extracted, err := tool().Extract(t.Context(), path)
+	if err != nil || len(extracted.CommentProblems) != 1 {
+		t.Errorf(
+			"extract = %+v, %v, want it to report the problem",
+			extracted,
+			err,
+		)
 	}
 }

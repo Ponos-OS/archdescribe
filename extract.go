@@ -6,21 +6,17 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 
+	"github.com/kasir-barati/archdescribe/internal/comments"
 	"github.com/kasir-barati/archdescribe/internal/config"
-	"github.com/kasir-barati/archdescribe/internal/detect"
 	"github.com/kasir-barati/archdescribe/internal/lang"
 	"github.com/kasir-barati/archdescribe/internal/model"
-	"github.com/kasir-barati/archdescribe/internal/resolve"
 	"github.com/kasir-barati/archdescribe/internal/walk"
 )
 
-var (
-	errNoParser      = errors.New("no parser is registered for the language")
-	errNoConventions = errors.New(
-		"the parser of the language has no resolve conventions",
-	)
-)
+var errNoParser = errors.New("no parser is registered for the language")
 
 // SyntaxProblem is a syntax error found in a source file. The file is still
 // extracted, as far as it could be read.
@@ -31,16 +27,34 @@ type SyntaxProblem struct {
 	Message string
 }
 
-// Report says what Extract read.
-type Report struct {
-	Files        int
-	EntryPoints  int
-	SyntaxErrors []SyntaxProblem
+// CommentProblem is something wrong with an archdescribe comment.
+type CommentProblem struct {
+	Service string
+	File    string
+	Line    int
+	Message string
 }
 
-// Extract reads the source of every service, finds its entry points and
-// writes the extracted files. The facts of one service are held in memory
-// until detection is done, so memory grows with the largest service.
+// Report says what Extract and Check read.
+type Report struct {
+	Files           int
+	EntryPoints     int
+	Operations      int
+	SyntaxErrors    []SyntaxProblem
+	CommentProblems []CommentProblem
+}
+
+// analysis is what is known about one service once its files are read.
+type analysis struct {
+	files       []model.SourceFile
+	entryPoints []model.EntryPoint
+	operations  []model.Operation
+	comments    []model.Comment
+}
+
+// Extract reads the source of every service and writes the extracted files:
+// the facts of each file, and the entry points and operations its comments
+// declare.
 func (t Tool) Extract(ctx context.Context, configPath string) (Report, error) {
 	cfg, err := t.load(configPath)
 	if err != nil {
@@ -52,24 +66,14 @@ func (t Tool) Extract(ctx context.Context, configPath string) (Report, error) {
 		return Report{}, err
 	}
 
-	var report Report
-
-	for _, service := range cfg.Services {
-		parser, ok := t.Parsers.Lookup(service.Language)
-		if !ok {
-			return Report{}, fmt.Errorf("%w %q", errNoParser, service.Language)
-		}
-
-		if err := t.extractService(
-			ctx,
-			writer,
-			cfg,
-			service,
-			parser,
-			&report,
-		); err != nil {
-			return Report{}, fmt.Errorf("extracting %s: %w", service.Name, err)
-		}
+	report, err := t.eachService(ctx, cfg, func(
+		service config.Service,
+		found analysis,
+	) error {
+		return writeService(writer, service, found)
+	})
+	if err != nil {
+		return Report{}, err
 	}
 
 	if err := writer.Close(); err != nil {
@@ -79,14 +83,95 @@ func (t Tool) Extract(ctx context.Context, configPath string) (Report, error) {
 	return report, nil
 }
 
-func (t Tool) extractService(
+// Check reads every service as Extract does and writes nothing; what is wrong
+// with the comments is in the report.
+func (t Tool) Check(ctx context.Context, configPath string) (Report, error) {
+	cfg, err := t.load(configPath)
+	if err != nil {
+		return Report{}, err
+	}
+
+	return t.eachService(ctx, cfg, func(config.Service, analysis) error {
+		return nil
+	})
+}
+
+func (t Tool) eachService(
 	ctx context.Context,
-	writer *model.Writer,
+	cfg config.Config,
+	use func(config.Service, analysis) error,
+) (Report, error) {
+	var report Report
+
+	for _, service := range cfg.Services {
+		parser, ok := t.Parsers.Lookup(service.Language)
+		if !ok {
+			return Report{}, fmt.Errorf("%w %q", errNoParser, service.Language)
+		}
+
+		files, err := readService(ctx, cfg, service, parser, &report)
+		if err == nil {
+			err = use(service, declare(service, files, &report))
+		}
+
+		if err != nil {
+			return Report{}, fmt.Errorf("extracting %s: %w", service.Name, err)
+		}
+	}
+
+	return report, nil
+}
+
+// declare reads the comments of the files of a service.
+func declare(
+	service config.Service,
+	files []model.SourceFile,
+	report *Report,
+) analysis {
+	found := analysis{files: files}
+
+	for _, file := range files {
+		read := comments.Read(file)
+
+		found.comments = append(found.comments, read.Comments...)
+		found.operations = append(found.operations, read.Operations...)
+		found.entryPoints = append(found.entryPoints, read.EntryPoints...)
+
+		for _, problem := range read.Problems {
+			report.CommentProblems = append(
+				report.CommentProblems,
+				CommentProblem{
+					Service: service.Name,
+					File:    problem.File,
+					Line:    problem.Line,
+					Message: problem.Message,
+				},
+			)
+		}
+	}
+
+	slices.SortStableFunc(found.entryPoints, func(a, b model.EntryPoint) int {
+		if byPath := strings.Compare(a.Path, b.Path); byPath != 0 {
+			return byPath
+		}
+
+		return strings.Compare(a.Method, b.Method)
+	})
+
+	report.EntryPoints += len(found.entryPoints)
+	report.Operations += len(found.operations)
+
+	return found
+}
+
+// readService finds the files of a service and reads them in parallel.
+func readService(
+	ctx context.Context,
 	cfg config.Config,
 	service config.Service,
 	parser lang.Parser,
 	report *Report,
-) error {
+) ([]model.SourceFile, error) {
 	paths, err := walk.Files(walk.Options{
 		Root:       service.Root,
 		Base:       cfg.Dir,
@@ -94,7 +179,7 @@ func (t Tool) extractService(
 		Extensions: parser.Extensions(),
 	})
 	if err != nil {
-		return fmt.Errorf("finding the files: %w", err)
+		return nil, fmt.Errorf("finding the files: %w", err)
 	}
 
 	files := make([]model.SourceFile, 0, len(paths))
@@ -122,70 +207,26 @@ func (t Tool) extractService(
 			return nil
 		},
 	)
-	if err != nil {
-		return err
-	}
 
-	found, err := t.detect(cfg, service, parser, files)
-	if err != nil {
-		return err
-	}
-
-	report.EntryPoints += len(found.EntryPoints)
-
-	return writeService(writer, service, found, files)
-}
-
-// detect finds what the detectors of the service's language recognize. The
-// facts of the whole service are needed at once, so unlike reading, this
-// step holds them all in memory.
-func (t Tool) detect(
-	cfg config.Config,
-	service config.Service,
-	parser lang.Parser,
-	files []model.SourceFile,
-) (detect.Result, error) {
-	conventions, ok := parser.(resolve.Conventions)
-	if !ok {
-		return detect.Result{}, fmt.Errorf(
-			"%w %q", errNoConventions, service.Language,
-		)
-	}
-
-	input := detect.Input{
-		Service:  service.Name,
-		Files:    files,
-		Resolver: resolve.New(files, cfg.ResolveDepth, conventions),
-	}
-
-	var found detect.Result
-
-	for _, detector := range t.Detectors.For(
-		service.Language,
-		cfg.Detectors.Disable,
-	) {
-		found.Add(detector.EntryPoints(input))
-	}
-
-	return found, nil
+	return files, err
 }
 
 func writeService(
 	writer *model.Writer,
 	service config.Service,
-	found detect.Result,
-	files []model.SourceFile,
+	found analysis,
 ) error {
 	head := emptyService(service)
-	head.EntryPoints = append(head.EntryPoints, found.EntryPoints...)
-	head.Unresolved = append(head.Unresolved, found.Unresolved...)
+	head.EntryPoints = append(head.EntryPoints, found.entryPoints...)
+	head.Operations = append(head.Operations, found.operations...)
+	head.Comments = append(head.Comments, found.comments...)
 
 	output, err := writer.Service(head)
 	if err != nil {
 		return err
 	}
 
-	for _, file := range files {
+	for _, file := range found.files {
 		if err = output.Add(file); err != nil {
 			break
 		}

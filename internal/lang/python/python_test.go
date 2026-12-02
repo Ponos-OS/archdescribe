@@ -220,10 +220,22 @@ def create_order():
 	file := parse(t, source)
 
 	want := []model.RawComment{
-		{Text: `# <archdescribe:flow title="Place an order">`, Line: 1},
-		{Text: "# Creates the order and returns **immediately**.", Line: 2},
-		{Text: "# </archdescribe:flow>", Line: 3},
-		{Text: "# fire and forget", Line: 5},
+		{
+			Text:    `# <archdescribe:flow title="Place an order">`,
+			Content: `<archdescribe:flow title="Place an order">`,
+			Line:    1,
+		},
+		{
+			Text:    "# Creates the order and returns **immediately**.",
+			Content: "Creates the order and returns **immediately**.",
+			Line:    2,
+		},
+		{
+			Text:    "# </archdescribe:flow>",
+			Content: "</archdescribe:flow>",
+			Line:    3,
+		},
+		{Text: "# fire and forget", Content: "fire and forget", Line: 5},
 	}
 	if !reflect.DeepEqual(file.Comments, want) {
 		t.Errorf("comments =\n%+v\nwant\n%+v", file.Comments, want)
@@ -294,7 +306,7 @@ func TestParseCutsAnArgumentLongerThanTheLimit(t *testing.T) {
 	}
 }
 
-func TestParseReadsConstantsAtModuleLevelAndInClassBodiesOnly(t *testing.T) {
+func TestParseReadsConstantsAndKeepsOnlyPlainValuesOfFunctions(t *testing.T) {
 	source := `ORDERS = "orders"
 RETRIES: int = 3
 ALIAS = names.ORDERS
@@ -377,6 +389,13 @@ class Queues:
 			Kind:      model.StringValue,
 			Value:     "refunds",
 			Line:      12,
+		},
+		{
+			Name:      "inside",
+			Qualified: "Queues.run.inside",
+			Kind:      model.StringValue,
+			Value:     "not recorded",
+			Line:      15,
 		},
 	}
 
@@ -510,40 +529,6 @@ def make():
 	}
 }
 
-func TestParseReadsLoopsOverAListOfNamesOnly(t *testing.T) {
-	source := `def build(app):
-    for router in (users, runs, nests.router):
-        app.include_router(router)
-    for item in compute():
-        pass
-    for other in [a, b]:
-        pass
-`
-
-	file := parse(t, source)
-
-	want := []model.Loop{
-		{
-			Variable: "router",
-			Items:    []string{"users", "runs", "nests.router"},
-			In:       "build",
-			Line:     2,
-			EndLine:  3,
-		},
-		{
-			Variable: "other",
-			Items:    []string{"a", "b"},
-			In:       "build",
-			Line:     6,
-			EndLine:  7,
-		},
-	}
-
-	if !reflect.DeepEqual(file.Loops, want) {
-		t.Errorf("loops = %+v, want %+v", file.Loops, want)
-	}
-}
-
 func TestParseReadsReturnTypesAndDocstrings(t *testing.T) {
 	source := `def make() -> FastAPI:
     """Builds the app.
@@ -574,5 +559,195 @@ class Orders:
 
 	if got := file.Symbols[2]; got.Doc != "" {
 		t.Errorf("plain doc = %q, want none", got.Doc)
+	}
+}
+
+func TestParseReadsParametersWithTheirTypes(t *testing.T) {
+	file := parse(
+		t,
+		"def f(self, a, b: int, c: str = \"x\", *args, d=1, **kw) -> int:\n    pass\n",
+	)
+
+	want := []model.Parameter{
+		{Name: "self"},
+		{Name: "a"},
+		{Name: "b", Annotation: "int"},
+		{Name: "c", Annotation: "str"},
+		{Name: "d"},
+	}
+
+	if got := file.Symbols[0].Parameters; !reflect.DeepEqual(got, want) {
+		t.Errorf("parameters = %+v, want %+v", got, want)
+	}
+}
+
+func TestParseReadsTheFieldsOfAClass(t *testing.T) {
+	source := `class Broker:
+    queue: str
+    retries: int = 3
+
+    def __init__(self, url, channel: Channel):
+        self._url = url
+        self._channel: Channel = channel
+        self._connection: Connection
+        local = 1
+`
+
+	want := []model.Attribute{
+		{Name: "queue", In: "Broker", Annotation: "str", Line: 2},
+		{Name: "retries", In: "Broker", Annotation: "int", Value: "3", Line: 3},
+		{Name: "_url", In: "Broker.__init__", Value: "url", Line: 6},
+		{
+			Name:       "_channel",
+			In:         "Broker.__init__",
+			Annotation: "Channel",
+			Value:      "channel",
+			Line:       7,
+		},
+		{
+			Name:       "_connection",
+			In:         "Broker.__init__",
+			Annotation: "Connection",
+			Line:       8,
+		},
+	}
+
+	if got := parse(t, source).Attributes; !reflect.DeepEqual(got, want) {
+		t.Errorf("attributes = %+v, want %+v", got, want)
+	}
+}
+
+func TestParseReadsTheContentOfACommentWithoutItsMarker(t *testing.T) {
+	file := parse(
+		t,
+		"# <archdescribe:step title=\"a\">  \n#   indented\n#\n##two\nx = 1  # trailing   \n",
+	)
+
+	got := make([]string, len(file.Comments))
+	for i, comment := range file.Comments {
+		got[i] = comment.Content
+	}
+
+	want := []string{
+		`<archdescribe:step title="a">`,
+		"  indented",
+		"",
+		"#two",
+		"trailing",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("contents = %q, want %q", got, want)
+	}
+}
+
+func TestParseReadsWhereASymbolEnds(t *testing.T) {
+	file := parse(
+		t,
+		"class A:\n    def f(self):\n        pass\n\n    def g(self):\n        pass\n",
+	)
+
+	got := make([][2]int, len(file.Symbols))
+	for i, symbol := range file.Symbols {
+		got[i] = [2]int{symbol.Line, symbol.EndLine}
+	}
+
+	want := [][2]int{{1, 6}, {2, 3}, {5, 6}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("lines = %v, want %v", got, want)
+	}
+}
+
+func TestParseRemembersAwaitedAndWithCallsAssignedToANameToo(t *testing.T) {
+	source := `async def f():
+    a = await first()
+    async with second() as b:
+        pass
+    with third(1) as c, fourth() as d:
+        pass
+`
+
+	got := map[string]string{}
+	for _, call := range parse(t, source).Calls {
+		got[call.Callee] = call.AssignedTo
+	}
+
+	want := map[string]string{
+		"first": "a", "second": "b", "third": "c", "fourth": "d",
+	}
+
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("assigned = %v, want %v", got, want)
+	}
+}
+
+func TestPatternReadsFormattedStringsOnly(t *testing.T) {
+	cases := map[string]string{
+		`f"userinfo:{user.id}"`:  "userinfo:{user.id}",
+		`f'{a!r:>5}-{b}'`:        "{a}-{b}",
+		`rf"{x}{{literal}}"`:     "{x}{literal}",
+		`F"""{x}"""`:             "{x}",
+		`f"no fields"`:           "no fields",
+		`f"{items[0]} {d['k']}"`: "{items[0]} {d['k']}",
+	}
+
+	for expr, want := range cases {
+		if got, ok := python.New().Pattern(expr); !ok || got != want {
+			t.Errorf("Pattern(%s) = %q, %v, want %q", expr, got, ok, want)
+		}
+	}
+
+	for _, expr := range []string{`PREFIX + "x"`, `"plain"`, `b"{x}"`, `fb"{x}"`, `name`, ""} {
+		if got, ok := python.New().Pattern(expr); ok {
+			t.Errorf("Pattern(%s) = %q, want it rejected", expr, got)
+		}
+	}
+}
+
+func TestTypeNameAndResultReadWhatAnAnnotationDeclares(t *testing.T) {
+	cases := []struct{ annotation, typeName, result string }{
+		{"Redis", "Redis", "Redis"},
+		{
+			"redis.asyncio.Redis | None",
+			"redis.asyncio.Redis",
+			"redis.asyncio.Redis",
+		},
+		{"None | Cache", "Cache", "Cache"},
+		{`"Cache"`, "Cache", "Cache"},
+		{"Optional[Cache]", "Cache", "Cache"},
+		{"Annotated[Cache, Depends()]", "Cache", "Cache"},
+		{"dict[str, Any]", "dict", "dict"},
+		{"AsyncGenerator[RedisCache]", "AsyncGenerator", "RedisCache"},
+		{"Iterator[Session, None, None]", "Iterator", "Session"},
+		{"Awaitable[Broker]", "Awaitable", "Broker"},
+		{"", "", ""},
+	}
+
+	for _, tc := range cases {
+		parser := python.New()
+
+		if got := parser.TypeName(tc.annotation); got != tc.typeName {
+			t.Errorf(
+				"TypeName(%q) = %q, want %q",
+				tc.annotation,
+				got,
+				tc.typeName,
+			)
+		}
+
+		if got := parser.Result(tc.annotation); got != tc.result {
+			t.Errorf("Result(%q) = %q, want %q", tc.annotation, got, tc.result)
+		}
+	}
+}
+
+func TestCalleeReadsWhatACallWrittenOutCalls(t *testing.T) {
+	parser := python.New()
+
+	if got, ok := parser.Callee(`Orders(a, b=1)`); !ok || got != "Orders" {
+		t.Errorf("Callee = %q, %v", got, ok)
+	}
+
+	if got, ok := parser.Callee(`a + f(x)`); ok {
+		t.Errorf("Callee(a + f(x)) = %q, want it rejected", got)
 	}
 }

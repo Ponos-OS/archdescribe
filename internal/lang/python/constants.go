@@ -11,54 +11,11 @@ import (
 const (
 	nodeIdentifier = "identifier"
 	nodeAttribute  = "attribute"
-	tripleQuote    = 3
 )
-
-// assignment records a name assigned at module level or directly in a class
-// body, then looks inside the right side for calls. A call that is the whole
-// right side remembers the name it is assigned to, wherever the assignment
-// is.
-func (e *extractor) assignment(node *gotreesitter.Node, sc scope) {
-	left, right := e.field(node, "left"), e.field(node, "right")
-	if left == nil || right == nil ||
-		left.Type(e.language) != nodeIdentifier {
-		e.children(node, sc)
-
-		return
-	}
-
-	name := e.text(left)
-
-	if sc.kind != model.Function && sc.kind != model.Method {
-		kind, value := e.value(right)
-
-		e.file.Constants = append(e.file.Constants, model.Constant{
-			Name:      name,
-			Qualified: qualify(sc.qualified, name),
-			Kind:      kind,
-			Value:     value,
-			Line:      line(node),
-		})
-	}
-
-	for i := range node.ChildCount() {
-		child := node.Child(i)
-
-		if child.Type(e.language) == nodeCall &&
-			child.StartByte() == right.StartByte() &&
-			child.EndByte() == right.EndByte() {
-			e.callAssigned(child, sc, name)
-
-			continue
-		}
-
-		e.visit(child, sc)
-	}
-}
 
 func (e *extractor) value(node *gotreesitter.Node) (model.ValueKind, string) {
 	switch node.Type(e.language) {
-	case "string":
+	case nodeString:
 		if text, ok := e.stringLiteral(node); ok {
 			return model.StringValue, text
 		}

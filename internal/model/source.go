@@ -16,7 +16,7 @@ type SourceFile struct {
 	Imports      []Import      `json:"imports"`
 	Calls        []Call        `json:"calls"`
 	Constants    []Constant    `json:"constants"`
-	Loops        []Loop        `json:"loops"`
+	Attributes   []Attribute   `json:"attributes"`
 	Comments     []RawComment  `json:"comments"`
 	SyntaxErrors []SyntaxError `json:"syntaxErrors"`
 }
@@ -28,25 +28,35 @@ type Symbol struct {
 	Name       string      `json:"name"`
 	Qualified  string      `json:"qualified"`
 	Line       int         `json:"line"`
+	EndLine    int         `json:"endLine"`
 	Async      bool        `json:"async,omitempty"`
 	Bases      []string    `json:"bases,omitempty"`
 	Decorators []Decorator `json:"decorators,omitempty"`
 	// Returns is the declared return type as written, empty when none.
 	Returns string `json:"returns,omitempty"`
+	// Parameters are the named parameters of a function, in order.
+	Parameters []Parameter `json:"parameters,omitempty"`
 	// Doc is the documentation string of the symbol as written between its
 	// quotes, empty when it has none.
 	Doc string `json:"doc,omitempty"`
 }
 
-// Loop is a loop over a fixed list of names, such as
-// for router in (users, runs):. The calls on lines Line to EndLine of the
-// symbol In run once for each of Items.
-type Loop struct {
-	Variable string   `json:"variable"`
-	Items    []string `json:"items"`
-	In       string   `json:"in,omitempty"`
-	Line     int      `json:"line"`
-	EndLine  int      `json:"endLine"`
+// Parameter is a parameter of a function with its declared type as written,
+// empty when it has none.
+type Parameter struct {
+	Name       string `json:"name"`
+	Annotation string `json:"annotation,omitempty"`
+}
+
+// Attribute is a field of a class: declared in its body with a type, or
+// assigned or declared on the instance inside a method. In is the qualified
+// name of the class or method it is in.
+type Attribute struct {
+	Name       string `json:"name"`
+	In         string `json:"in"`
+	Annotation string `json:"annotation,omitempty"`
+	Value      string `json:"value,omitempty"`
+	Line       int    `json:"line"`
 }
 
 // Decorator is the expression applied above a symbol, such as
@@ -116,10 +126,13 @@ type Constant struct {
 	Line      int       `json:"line"`
 }
 
-// RawComment is a comment as written, comment marker included.
+// RawComment is a comment as written, comment marker included. Content is
+// what it says: the marker and the space after it taken off, trailing spaces
+// too.
 type RawComment struct {
-	Text string `json:"text"`
-	Line int    `json:"line"`
+	Text    string `json:"text"`
+	Content string `json:"content"`
+	Line    int    `json:"line"`
 }
 
 type SyntaxError struct {

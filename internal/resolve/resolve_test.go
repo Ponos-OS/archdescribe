@@ -433,23 +433,6 @@ func TestReferenceTellsProjectNamesFromExternalOnes(t *testing.T) {
 	}
 }
 
-func TestNamesListsEveryNameAnImportCanUseForAProjectSymbol(t *testing.T) {
-	p := newProject(t, 8, map[string]string{
-		"src/shop/__init__.py": "",
-		"src/shop/pay.py":      "class Gateway:\n    def charge(self):\n        pass\n",
-	})
-
-	got := p.resolver.Names(resolve.Target{
-		File:   "src/shop/pay.py",
-		Symbol: "Gateway.charge",
-	})
-	want := []string{"src.shop.pay.Gateway.charge", "shop.pay.Gateway.charge"}
-
-	if !slices.Equal(got, want) {
-		t.Errorf("Names = %v, want %v", got, want)
-	}
-}
-
 func TestAVariableAssignedFromAClassBindsToThatClass(t *testing.T) {
 	p := newProject(t, 8, map[string]string{
 		"queues.py": "class Publisher:\n    def send(self, queue):\n        pass\n\n\nclass Other:\n    pass\n",

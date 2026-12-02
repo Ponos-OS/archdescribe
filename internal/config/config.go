@@ -38,11 +38,8 @@ type OptionsValidator func(options map[string]any) []OptionError
 
 // Known is what the tool supports, which the file is checked against.
 type Known struct {
-	Languages      []string
-	Formats        map[string]OptionsValidator
-	OperationKinds []string
-	// Detectors names the built-in detectors.
-	Detectors []string
+	Languages []string
+	Formats   map[string]OptionsValidator
 }
 
 type Service struct {
@@ -71,7 +68,6 @@ type Config struct {
 	// ResolveDepth is how many imports, re-exports, aliases and base classes
 	// one lookup follows before giving up.
 	ResolveDepth int
-	Detectors    Detectors
 }
 
 // Load reads and validates the file at path. Paths inside it are relative to
@@ -139,7 +135,6 @@ func (r *reader) config(node *yaml.Node, base string, known Known) Config {
 		"ignore",
 		"unresolved",
 		"resolve",
-		"detectors",
 	)
 
 	r.version(root)
@@ -152,10 +147,9 @@ func (r *reader) config(node *yaml.Node, base string, known Known) Config {
 		Services:         services,
 		ExtractionDir:    r.extraction(root, base),
 		Outputs:          outputs,
-		Ignore:           r.ignore(root),
+		Ignore:           r.globs(root, "ignore"),
 		FailOnUnresolved: r.unresolved(root),
 		ResolveDepth:     r.resolveDepth(root),
-		Detectors:        r.detectors(root, known),
 	}
 
 	r.checkLayout(roots, dirs)
@@ -224,12 +218,12 @@ func (r *reader) resolveDepth(root object) int {
 	return depth
 }
 
-func (r *reader) ignore(root object) []string {
-	items := r.list(root, "ignore", false)
+func (r *reader) globs(root object, key string) []string {
+	items := r.list(root, key, false)
 	globs := make([]string, 0, len(items))
 
 	for i, item := range items {
-		path := itemPath("ignore", i)
+		path := itemPath(key, i)
 
 		if item.Kind != yaml.ScalarNode || item.Tag != yamlString {
 			r.addf(item, "%s must be a string", path)

@@ -138,3 +138,25 @@ func TestWriteMergesSystemsThatDifferOnlyInCase(t *testing.T) {
 		t.Errorf("model has %d database elements, want 1:\n%s", count, got)
 	}
 }
+
+func TestWriteLeavesOutOperationsOfASystemThatIsNotKnown(t *testing.T) {
+	extracted := model.Extracted{Services: []model.Service{{
+		Name: "orders-api",
+		Operations: []model.Operation{
+			{Kind: model.HTTPCall, Target: "GET /runs", System: ""},
+			{Kind: model.DBRead, Target: "orders", System: "PostgreSQL"},
+		},
+	}}}
+
+	dir := writeProject(t, extracted)
+
+	got, err := os.ReadFile(filepath.Join(dir, "model.c4"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if strings.Contains(string(got), "= external ") ||
+		!strings.Contains(string(got), " = database ") {
+		t.Errorf("model has an element for the unknown system:\n%s", got)
+	}
+}

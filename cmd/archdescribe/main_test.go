@@ -56,66 +56,44 @@ func TestGenerateReadsTheConfigurationNamedByTheFlag(t *testing.T) {
 	}
 }
 
-func TestDetectorsListsTheBuiltInOnesAndTheRulesOfTheConfiguration(
-	t *testing.T,
-) {
+func TestCheckFailsWithTheLineOfEachProblemAndPassesWithNone(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(dir, "api"), 0o750); err != nil {
 		t.Fatal(err)
 	}
 
-	config := `version: 1
-services:
-  - name: api
-    root: api
-    language: python
-extraction:
-  dir: extracted
-outputs:
-  - format: c4
-    dir: out
-    options:
-      project: shop
-detectors:
-  rules:
-    - name: publisher
-      call: shop.queues.Publisher.send
-      kind: broker.publish
-      target: 0
-`
+	config := "version: 1\nservices:\n  - name: api\n    root: api\n    language: python\nextraction:\n  dir: extracted\noutputs:\n  - format: c4\n    dir: out\n    options:\n      project: shop\n"
 	path := filepath.Join(dir, "archdescribe.yaml")
 
-	if err := os.WriteFile(path, []byte(config), 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	var out bytes.Buffer
-
-	if err := run([]string{"detectors", "--config", path}, &out); err != nil {
-		t.Fatal(err)
-	}
-
-	want := [][]string{
-		{"fastapi", "built-in", "python", "in effect"},
-		{
-			"publisher",
-			"configuration",
-			"shop.queues.Publisher.send",
-			"is",
-			"broker.publish",
-		},
-	}
-
-	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
-	if len(lines) != len(want) {
-		t.Fatalf("output = %q, want %d lines", out.String(), len(want))
-	}
-
-	for i, words := range want {
-		for _, word := range words {
-			if !strings.Contains(lines[i], word) {
-				t.Errorf("line %q does not mention %q", lines[i], word)
-			}
+	for name, content := range map[string]string{
+		"archdescribe.yaml": config,
+		"api/ok.py":         "# <archdescribe:does db.read=\"orders\" via=\"PostgreSQL\" />\ndef f():\n    pass\n",
+	} {
+		if err := os.WriteFile(
+			filepath.Join(dir, name),
+			[]byte(content),
+			0o600,
+		); err != nil {
+			t.Fatal(err)
 		}
+	}
+
+	if err := run(
+		[]string{"check", "--config", path},
+		&bytes.Buffer{},
+	); err != nil {
+		t.Fatalf("a project with correct comments failed: %v", err)
+	}
+
+	wrong := "# <archdescribe:does db.read=\"orders\" />\ndef f():\n    pass\n"
+	if err := os.WriteFile(
+		filepath.Join(dir, "api", "wrong.py"), []byte(wrong), 0o600,
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	err := run([]string{"check", "--config", path}, &bytes.Buffer{})
+	if err == nil || !strings.Contains(err.Error(), "1 problems") {
+		t.Errorf("error = %v, want the check to fail with 1 problem", err)
 	}
 }

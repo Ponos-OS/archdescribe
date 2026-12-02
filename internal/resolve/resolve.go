@@ -38,12 +38,13 @@ func (v Value) Resolved() bool { return v.Reason == "" }
 
 type unit struct {
 	file      model.SourceFile
-	names     []string
 	symbols   map[string]model.Symbol
 	constants map[string][]model.Constant
 	// assigned holds the calls whose result is kept in a variable, by the
 	// qualified name of the variable.
-	assigned  map[string][]model.Call
+	assigned map[string][]model.Call
+	// fields holds the attributes of the classes by "Class.name".
+	fields    map[string][]model.Attribute
 	bindings  map[string]binding
 	wildcards []string
 }
@@ -62,6 +63,8 @@ type Resolver struct {
 	modules     map[string][]*unit
 	namespaces  map[string]bool
 	subclasses  map[Target][]Target
+	// constructions are the calls that make an instance of a class.
+	constructions map[Target][]construction
 }
 
 // Conventions is what the resolver cannot know about a language: how a file
@@ -82,6 +85,23 @@ type Conventions interface {
 	Abstract(method, owner model.Symbol) bool
 	// Literal reads an expression that is a plain string or number.
 	Literal(expr string) (string, bool)
+	// TypeName is the dotted name of the type a type annotation declares,
+	// empty when it declares none.
+	TypeName(annotation string) string
+	// Pattern reads a string written with values inside it as the text with
+	// each value kept between braces, such as userinfo:{user.id}.
+	Pattern(expr string) (string, bool)
+	// Callee reads a call written out and returns what is called.
+	Callee(expr string) (string, bool)
+	// Protocol is true for a class that describes what other classes do
+	// without them naming it as a base.
+	Protocol(class model.Symbol) bool
+	// Result is the dotted name of the type a call gives, or a with
+	// statement yields, for a function declared to return what the
+	// annotation says.
+	Result(annotation string) string
+	// Constructor is the name of the method that makes an instance.
+	Constructor() string
 }
 
 // New indexes the files of one service. depth is how many imports,
@@ -121,6 +141,7 @@ func New(
 	}
 
 	resolver.indexSubclasses()
+	resolver.indexConstructions()
 
 	return resolver
 }
@@ -141,10 +162,10 @@ func (r *Resolver) sortedUnits() []*unit {
 func (r *Resolver) add(file model.SourceFile, names []string) {
 	u := &unit{
 		file:      file,
-		names:     names,
 		symbols:   make(map[string]model.Symbol, len(file.Symbols)),
 		constants: map[string][]model.Constant{},
 		assigned:  map[string][]model.Call{},
+		fields:    map[string][]model.Attribute{},
 		bindings:  map[string]binding{},
 		wildcards: nil,
 	}
@@ -164,6 +185,13 @@ func (r *Resolver) add(file model.SourceFile, names []string) {
 		if call.AssignedTo != "" {
 			key := dotted(call.In, call.AssignedTo)
 			u.assigned[key] = append(u.assigned[key], call)
+		}
+	}
+
+	for _, attribute := range file.Attributes {
+		if class := enclosingClass(u, attribute.In); class != "" {
+			key := dotted(class, attribute.Name)
+			u.fields[key] = append(u.fields[key], attribute)
 		}
 	}
 

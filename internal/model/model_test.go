@@ -35,7 +35,7 @@ func ordersAPI() model.Service {
 			Target:     "OrderPlaced",
 			System:     "RabbitMQ",
 			Payload:    "OrderPlacedMessage",
-			Origin:     model.Detected,
+			Origin:     model.Declared,
 			Location:   model.Location{File: "src/routes.py", Line: 31},
 		}},
 		Unresolved: []model.Unresolved{{

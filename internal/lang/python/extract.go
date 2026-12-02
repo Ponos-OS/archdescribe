@@ -11,6 +11,7 @@ import (
 const (
 	nodeComment     = "comment"
 	nodeCall        = "call"
+	nodeString      = "string"
 	maxTextBytes    = 512
 	maxSyntaxErrors = 5
 )
@@ -40,7 +41,7 @@ func newExtractor(
 			Imports:      []model.Import{},
 			Calls:        []model.Call{},
 			Constants:    []model.Constant{},
-			Loops:        []model.Loop{},
+			Attributes:   []model.Attribute{},
 			Comments:     []model.RawComment{},
 			SyntaxErrors: []model.SyntaxError{},
 		},
@@ -86,12 +87,16 @@ func (e *extractor) visit(node *gotreesitter.Node, sc scope) {
 		e.call(node, sc)
 	case "assignment":
 		e.assignment(node, sc)
-	case "for_statement":
-		e.loop(node, sc)
+	case "as_pattern":
+		e.aliased(node, sc)
 	case nodeComment:
 		e.file.Comments = append(
 			e.file.Comments,
-			model.RawComment{Text: e.text(node), Line: line(node)},
+			model.RawComment{
+				Text:    node.Text(e.source),
+				Content: commentContent(node.Text(e.source)),
+				Line:    line(node),
+			},
 		)
 	default:
 		e.children(node, sc)

@@ -1,6 +1,11 @@
 package resolve
 
-import "strings"
+import (
+	"slices"
+	"strings"
+
+	"github.com/kasir-barati/archdescribe/internal/model"
+)
 
 // ReferenceKind says what a name leads to.
 type ReferenceKind int
@@ -10,8 +15,8 @@ const (
 	Unknown ReferenceKind = iota
 	// ProjectSymbol is a class, function or method of the project.
 	ProjectSymbol
-	// ProjectVariable is a name assigned in the project, at module level or
-	// in a class body.
+	// ProjectVariable is a name assigned in the project, at module level, in
+	// a class body or in a function.
 	ProjectVariable
 	// External is something imported from outside the project; External
 	// holds its dotted name as imported, such as fastapi.APIRouter.
@@ -68,18 +73,43 @@ func (r *Resolver) Reference(path, in, expr string) Reference {
 	return Reference{Reason: found.reason}
 }
 
-// Names are the dotted names a rule can use for a project symbol: each name
-// an import can use for its file, then the symbol.
-func (r *Resolver) Names(target Target) []string {
+// Parameters are the names of the parameters of a function or method of the
+// project, without the receiver of a method.
+func (r *Resolver) Parameters(target Target) []string {
 	u, ok := r.units[target.File]
 	if !ok {
 		return nil
 	}
 
-	names := make([]string, len(u.names))
-	for i, module := range u.names {
-		names[i] = dotted(module, target.Symbol)
+	symbol, found := u.symbols[target.Symbol]
+	if !found {
+		return nil
+	}
+
+	receivers := r.conventions.Receivers()
+	names := make([]string, 0, len(symbol.Parameters))
+
+	for index, parameter := range symbol.Parameters {
+		if index == 0 && symbol.Kind == model.Method &&
+			slices.Contains(receivers, parameter.Name) {
+			continue
+		}
+
+		names = append(names, parameter.Name)
 	}
 
 	return names
+}
+
+// IsParameter says whether name is a parameter of the function in or of one
+// around it.
+func (r *Resolver) IsParameter(path, in, name string) bool {
+	u, ok := r.units[path]
+	if !ok {
+		return false
+	}
+
+	_, found := parameterAnnotation(u, in, name)
+
+	return found
 }

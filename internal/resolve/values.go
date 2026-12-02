@@ -92,3 +92,75 @@ func (r *Resolver) followName(
 
 	return r.constant(next, definition.Value, hops+1)
 }
+
+// Text is the text an expression stands for: what Value gives, or, for a
+// string written with values inside it, the text with each value kept
+// between braces and the ones that are constants filled in. Reason says why
+// Text is empty.
+func (r *Resolver) Text(path, in, expr string) Value {
+	if value := r.Value(path, in, expr); value.Resolved() {
+		return value
+	}
+
+	if pattern, ok := r.conventions.Pattern(strings.TrimSpace(expr)); ok {
+		return Value{Text: r.fill(path, in, pattern), Reason: ""}
+	}
+
+	return r.namedPattern(path, in, expr)
+}
+
+// namedPattern reads a variable that is assigned a string with values inside
+// it: key = f"userinfo:{user}".
+func (r *Resolver) namedPattern(path, in, expr string) Value {
+	u, ok := r.units[path]
+	parts := strings.Split(strings.TrimSpace(expr), ".")
+
+	if !ok || !plainName(parts) {
+		return r.Value(path, in, expr)
+	}
+
+	found := r.path(u, in, parts, 0)
+	if found.kind != kindConstant ||
+		len(found.unit.constants[found.name]) != 1 {
+		return r.Value(path, in, expr)
+	}
+
+	definition := found.unit.constants[found.name][0]
+
+	pattern, isPattern := r.conventions.Pattern(definition.Value)
+	if !isPattern {
+		return r.Value(path, in, expr)
+	}
+
+	return Value{
+		Text: r.fill(found.unit.file.Path, parent(found.name), pattern),
+	}
+}
+
+// fill replaces the {name} of a pattern by the literal the name is a
+// constant for, and leaves the others.
+func (r *Resolver) fill(path, in, pattern string) string {
+	var out strings.Builder
+
+	for {
+		open := strings.IndexByte(pattern, '{')
+
+		closing := strings.IndexByte(pattern, '}')
+		if open < 0 || closing < open {
+			out.WriteString(pattern)
+
+			return out.String()
+		}
+
+		field := pattern[open+1 : closing]
+		out.WriteString(pattern[:open])
+
+		if value := r.Value(path, in, field); value.Resolved() {
+			out.WriteString(value.Text)
+		} else {
+			out.WriteString("{" + field + "}")
+		}
+
+		pattern = pattern[closing+1:]
+	}
+}

@@ -116,7 +116,13 @@ func (r *Resolver) abstract(u *unit, method model.Symbol) bool {
 func (r *Resolver) overrides(owner Target, name string) []Target {
 	var found []Target
 
-	for _, class := range r.below(owner) {
+	classes := r.below(owner)
+	if described, ok := r.units[owner.File].symbols[owner.Symbol]; ok &&
+		r.conventions.Protocol(described) {
+		classes = append(classes, r.implementers(owner)...)
+	}
+
+	for _, class := range classes {
 		u := r.units[class.File]
 		method, ok := u.symbols[class.Symbol+"."+name]
 
@@ -188,4 +194,55 @@ func (r *Resolver) addSubclass(
 
 	key := Target{File: found.unit.file.Path, Symbol: found.name}
 	r.subclasses[key] = append(r.subclasses[key], child)
+}
+
+// implementers lists the classes that have every method of a protocol, which
+// is all it takes to implement one.
+func (r *Resolver) implementers(protocol Target) []Target {
+	methods := r.methodsOf(r.units[protocol.File], protocol.Symbol)
+	if len(methods) == 0 {
+		return nil
+	}
+
+	var found []Target
+
+	for _, u := range r.sortedUnits() {
+		for _, symbol := range u.file.Symbols {
+			if symbol.Kind != model.Class || r.conventions.Protocol(symbol) {
+				continue
+			}
+
+			if containsAll(r.methodsOf(u, symbol.Qualified), methods) {
+				found = append(found, Target{
+					File:   u.file.Path,
+					Symbol: symbol.Qualified,
+				})
+			}
+		}
+	}
+
+	return found
+}
+
+// methodsOf are the names of the methods a class defines itself.
+func (*Resolver) methodsOf(u *unit, class string) []string {
+	var names []string
+
+	for _, symbol := range u.file.Symbols {
+		if symbol.Kind == model.Method && parent(symbol.Qualified) == class {
+			names = append(names, symbol.Name)
+		}
+	}
+
+	return names
+}
+
+func containsAll(have, want []string) bool {
+	for _, name := range want {
+		if !slices.Contains(have, name) {
+			return false
+		}
+	}
+
+	return true
 }

@@ -7,7 +7,6 @@ import (
 	"fmt"
 
 	"github.com/kasir-barati/archdescribe/internal/config"
-	"github.com/kasir-barati/archdescribe/internal/detect"
 	"github.com/kasir-barati/archdescribe/internal/emit"
 	"github.com/kasir-barati/archdescribe/internal/lang"
 	"github.com/kasir-barati/archdescribe/internal/model"
@@ -23,19 +22,13 @@ const (
 	DefaultConfig = "archdescribe.yaml"
 )
 
-var (
-	errCheckNotBuilt = errors.New(
-		"check is not built yet: it arrives with the comment support",
-	)
-	errUnknownOutput = errors.New("no output uses the format")
-)
+var errUnknownOutput = errors.New("no output uses the format")
 
 // Tool is everything the commands work with: the formats and the languages
 // that were built in.
 type Tool struct {
-	Emitters  emit.Registry
-	Parsers   lang.Registry
-	Detectors detect.Registry
+	Emitters emit.Registry
+	Parsers  lang.Registry
 }
 
 func (t Tool) load(path string) (config.Config, error) {
@@ -55,16 +48,9 @@ func (t Tool) load(path string) (config.Config, error) {
 		}
 	}
 
-	kinds := make([]string, 0, len(model.OperationKinds()))
-	for _, kind := range model.OperationKinds() {
-		kinds = append(kinds, string(kind))
-	}
-
 	return config.Load(path, config.Known{
-		Languages:      t.Parsers.Languages(),
-		Formats:        formats,
-		OperationKinds: kinds,
-		Detectors:      t.Detectors.Names(),
+		Languages: t.Parsers.Languages(),
+		Formats:   formats,
 	})
 }
 
@@ -103,13 +89,4 @@ func (t Tool) Generate(configPath, format string) error {
 	}
 
 	return nil
-}
-
-// Check validates the archdescribe comments and lists unresolved calls.
-func (t Tool) Check(configPath string) error {
-	if _, err := t.load(configPath); err != nil {
-		return err
-	}
-
-	return errCheckNotBuilt
 }

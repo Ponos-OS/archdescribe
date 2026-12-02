@@ -1,6 +1,6 @@
 # archdescribe
 
-Reads a repository, discovers what happens when each entry point is called (`POST /orders -> INSERT orders -> PUBLISH OrderPlaced`) and writes it as architecture diagrams. The code is the source; comments only enrich what the tool already found. Deterministic, no LLM.
+Reads a repository, discovers what happens when each entry point is called (`POST /orders -> INSERT orders -> PUBLISH OrderPlaced`) and writes it as architecture diagrams. The code gives the structure (which function calls which); short comments next to the code say what it does to other systems. The tool knows no library. Deterministic, no LLM.
 
 Two stages: `extract` writes language-neutral JSON files (the extracted files), `generate` reads them and writes every configured output. The first format is `c4`, a [LikeC4](https://likec4.dev) project.
 
@@ -8,10 +8,10 @@ Two stages: `extract` writes language-neutral JSON files (the extracted files), 
 | ---------- | ------------------------------------------------------------------------------ |
 | `extract`  | Source files to the extracted files                                            |
 | `generate` | Extracted files to every configured output; `--format c4` writes only that one |
-| `check`    | Validates the `archdescribe` comments and lists unresolved calls               |
+| `check`    | Reports what is wrong with the `archdescribe` comments; exits non-zero         |
 | `version`  | Prints the tool version and the supported formats                              |
 
-Every command reads `archdescribe.yaml` (`--config` names another file) and rejects an invalid one, reporting every problem with its line. `check` validates the configuration and then stops: the comment support is not built yet.
+Every command reads `archdescribe.yaml` (`--config` names another file) and rejects an invalid one, reporting every problem with its line.
 
 ## Configuration
 
@@ -39,15 +39,6 @@ unresolved: warn
 
 resolve:
   depth: 8
-
-detectors:
-  disable: []
-  rules:
-    - name: publisher
-      call: shop.queues.Publisher.send
-      kind: broker.publish
-      target: 0
-      system: RabbitMQ
 ```
 
 `resolve.depth` (1 to 50, default 8) is how many imports, re-exports, aliases and base classes one lookup follows before it gives up and reports why. Paths are relative to the file. Directories the tool writes (`extraction.dir`, each output `dir`) are created. The `c4` format takes one option, `project`, the LikeC4 project name.
@@ -65,7 +56,7 @@ Dependencies point one way, which depguard enforces in `.golangci.yml`: `model` 
 
 ## Reading source files
 
-`extract` finds the files of each service (skipping what a `.gitignore` from the configuration directory down leaves out, what `ignore` matches relative to the configuration directory, `.git` and symbolic links), reads them in parallel and writes, for each file, its symbols, imports, calls, constants, loops over names, decorators, comments and syntax errors into the service file, after the entry points the detectors found in them. A file with a syntax error is reported on stderr with its line and still extracted as far as it could be read; it does not stop the run. Files are listed in path order and nothing depends on the order they finish in, so the same input gives byte-identical output. Calls and argument texts are cut at 512 bytes.
+`extract` finds the files of each service (skipping what a `.gitignore` from the configuration directory down leaves out, what `ignore` matches relative to the configuration directory, `.git` and symbolic links), reads them in parallel and writes, for each file, its symbols, imports, calls, constants, decorators, comments and syntax errors into the service file, after the entry points its comments declare. A file with a syntax error is reported on stderr with its line and still extracted as far as it could be read; it does not stop the run. Files are listed in path order and nothing depends on the order they finish in, so the same input gives byte-identical output. Calls and argument texts are cut at 512 bytes.
 
 ### The Python parser
 
@@ -83,11 +74,11 @@ Measured on 16 cores, on copies of Nestral's `backend/nestral/src` under one ser
 
 | Files |   Time | Max resident memory |
 | ----: | -----: | ------------------: |
-|   495 | 0.65 s |               55 MB |
-| 1,980 |  2.0 s |              106 MB |
-| 7,920 |  7.1 s |              341 MB |
+|   495 | 0.20 s |               61 MB |
+| 1,980 | 0.67 s |              122 MB |
+| 7,920 |  2.6 s |              354 MB |
 
-Memory grows with the number of files of one service, about 40 KB a file. Reading alone would not: files are parsed in parallel and handed on in path order with at most twice as many started ahead as there are workers, and that is how they used to be written, which kept a run at 41 to 49 MB from 364 to 5,824 files. Finding entry points binds names across the whole service (imports, base classes, constants), so the facts of one service are held until detection is done, then written. Services are processed one after the other, so the cost is that of the largest service.
+Memory grows with the number of files of one service, about 40 KB a file. Reading alone would not: files are parsed in parallel and handed on in path order with at most twice as many started ahead as there are workers, and that is how they used to be written, which kept a run at 41 to 49 MB from 364 to 5,824 files. Reading the comments needs the facts of all the files of a service (a comment binds to the function or statement below it), so they are held until the service is written. Services are processed one after the other, so the cost is that of the largest service.
 
 ## Resolving calls
 
@@ -98,7 +89,7 @@ Memory grows with the number of files of one service, about 40 KB a file. Readin
 - **Constants.** An argument that is a literal, or a name assigned a literal at module level or in a class body (directly, through other constants, or imported), resolves to that literal.
 - **Unresolved, with a reason:** a receiver whose class is not known (`self.broker.publish`, a parameter), a name from outside the project, a name assigned more than once, a value computed or read at run time (a call, an f-string, `settings.queue`), and a chain longer than `resolve.depth`. Cycles end the same way.
 
-Not read yet: type annotations of parameters and attributes, which is what would bind `broker.publish` when `broker` is an argument, and attributes kept on `self`.
+It also reads the type annotations of parameters, fields and return values (a generator or an awaitable gives what it holds), what a class's constructor is given where the class is made (when every place gives the same type) and what a variable of a function was made from, so `self._broker.publish` reaches the broker class through its annotation and an abstract class reaches its implementations.
 
 ### Python conventions
 
@@ -107,14 +98,37 @@ Not read yet: type annotations of parameters and attributes, which is what would
 - The receiver is `self` or `cls`. A method is abstract when it is marked `abstractmethod` or its class is a `Protocol`.
 - A literal is a plain quoted string or digits; f-strings and bytes are not, and escape sequences are kept as written.
 
-## Detectors
+## Comments
 
-A detector recognizes entry points or operations in the facts of one service. Built-in detectors are Go packages, one per framework (`internal/detect/fastapi`), built into a `detect.Registry` in `cmd/archdescribe` and passed down; nothing registers itself. `archdescribe detectors` lists every detector in effect with where it comes from (`built-in`, or `configuration` with the line of the rule) and which are switched off.
+Short comments next to the code say what it does to other systems, and what starts a flow, routes included. They are written in the comment style of the language (`#` for Python), with the prefix `archdescribe`:
 
-- **FastAPI.** The apps (`FastAPI()`) and routers (`APIRouter()`) of a service are the variables assigned from those calls, found whether they are at module level or inside a function, and also through a function declared to return one. A route is a function decorated with `get`, `post`, `put`, `patch`, `delete`, `options`, `head` or `trace` on one of them. Its path is the path in the decorator, behind the `prefix` of its router and of each `include_router` that leads from an app to it, including routers included in a loop over a list of names. A router that no app includes has no entry points. The summary is the `summary` of the decorator, or the first line of the docstring. A route with `include_in_schema=False` is kept, marked `hidden`. A path or prefix that is not a literal is listed as unresolved, with the reason, and its route is left out.
-- **Rules.** A rule in `detectors.rules` makes every call to `call` an operation of `kind`, with the table, queue, key or URL read from argument `target` (a position, or the name of a keyword argument) and an optional `system`. `call` is the name an import can use for the function (`shop.queues.Publisher.send`) or the dotted name of a library function as imported (`redis.asyncio.Redis.get`). A target that is not a literal or a constant is listed as unresolved. Rules are matched on the facts, and what they find joins the flows when entry points are linked to their operations.
-- **Switching off.** `detectors.disable` names built-in detectors that must not run, such as a framework that is imported but not served.
+```python
+class RedisCache:
+    # <archdescribe:does cache.read="{key}" via="Redis" />
+    async def get(self, key: str) -> str | None: ...
 
-Instances are followed one step: a variable assigned once from a call to a class of the project (`publisher = Publisher()`, also inside a function) is an instance of that class, so `publisher.send` binds to `Publisher.send`.
 
-The route set of Nestral and of Persistor equals the one in their committed `openapi.json` files; `make integration_test` checks it.
+async def start_run(self, request: ResearchRequest) -> None:
+    # <archdescribe:does broker.publish="ResearchRequests" via="RabbitMQ" payload="ResearchRequest" />
+    await self._broker.publish(self._entry_queue, request.model_dump())
+
+
+# <archdescribe:entry message="ResearchRequests" title="Research a profile" />
+async def handle(self, request: ResearchRequest) -> None: ...
+```
+
+| Tag      | What it says                                                                                                                                                                                                                                                                                                 |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `entry`  | The function below starts a flow: one of `http="POST /x"`, `message="Queue"`, `schedule="..."`, `command="name"`, and an optional `title`                                                                                                                                                                    |
+| `does`   | What the code it covers does: one attribute named after the kind (`db.read`, `db.insert`, `db.update`, `db.delete`, `cache.read`, `cache.write`, `cache.delete`, `cache.invalidate`, `broker.publish`, `broker.consume`, `http.call`) whose value is the target, `via` the system, and an optional `payload` |
+| `flow`   | Names and describes the flow of the entry point below (Markdown between the tags)                                                                                                                                                                                                                            |
+| `step`   | Names and explains the code it surrounds                                                                                                                                                                                                                                                                     |
+| `when`   | Gives a branch a readable condition                                                                                                                                                                                                                                                                          |
+| `ignore` | Leaves the code it covers out of the flow                                                                                                                                                                                                                                                                    |
+
+- **What a tag covers.** A tag alone on its line, or a pair closed in the same block of comments, is about the code right below it (one blank line is allowed): the function that starts there, or the statement. A pair whose closing tag comes after code covers what is between them, which must be in one function. The Markdown under an opening tag is its body, tidied (trailing spaces off, runs of blank lines reduced to one); attribute values have their whitespace reduced to a space.
+- **Wrappers.** A `does` above a function can use `{name}` for a parameter of that function in its target. Every call to the function gives the value, so `RedisCache.get` shows the key each caller reads. Each `{name}` has to be a parameter, or `check` says so.
+- **Extract.** `extract` writes each valid tag as a comment of the service file, each `does` as an operation (`origin: declared`, with the function it is in and the code it covers) and each `entry` as an entry point. A comment that is wrong is reported on stderr with its file and line and left out; the run goes on.
+- **`check`.** Reads the files as `extract` does, writes nothing, and exits non-zero when a comment is wrong: an unknown tag, kind or attribute, a `does` without `via` or with two kinds, a repeated or empty attribute, an `entry` that is not above a function or has no start (or an `http` that is not `METHOD /path`), a tag that is never closed, closes nothing or closes in another function, a tag with no code to cover, a `{name}` that is not a parameter.
+
+Not built yet: the walk from an entry point through the calls (flows), what `check` says about names without a partner and about calls into packages that have no comment, and the `generate` of steps from operations.

@@ -62,6 +62,20 @@ func systemKind(kind model.OperationKind) string {
 	}
 }
 
+// withSystem keeps the operations whose system is known: an operation that
+// is not yet tied to one has no element to draw.
+func withSystem(operations []model.Operation) []model.Operation {
+	known := make([]model.Operation, 0, len(operations))
+
+	for _, op := range operations {
+		if op.System != "" {
+			known = append(known, op)
+		}
+	}
+
+	return known
+}
+
 func buildGraph(extracted model.Extracted) (*graph, error) {
 	g := &graph{elements: map[string]element{}}
 	names := map[string]string{}
@@ -96,7 +110,7 @@ func buildGraph(extracted model.Extracted) (*graph, error) {
 			return nil, err
 		}
 
-		for _, op := range service.Operations {
+		for _, op := range withSystem(service.Operations) {
 			if err := add(systemKind(op.Kind), op.System); err != nil {
 				return nil, err
 			}
