@@ -366,3 +366,143 @@ func TestTheDepthLimitStopsALongChainOfConstants(t *testing.T) {
 		t.Errorf("depth 8 gave %q (%q), want end", deep.Text, deep.Reason)
 	}
 }
+
+func TestReferenceTellsProjectNamesFromExternalOnes(t *testing.T) {
+	p := newProject(t, 8, map[string]string{
+		"src/shop/__init__.py": "",
+		"src/shop/api.py":      "from fastapi import APIRouter as Router\nimport fastapi\nfrom fastapi import routing\n\nrouter = Router()\n\n\ndef make():\n    pass\n",
+		"src/shop/app.py":      "from .api import router, make\nfrom .api import fastapi as fa\n\nsub = router\n",
+	})
+
+	cases := []struct {
+		path, expr string
+		kind       resolve.ReferenceKind
+		want       string
+	}{
+		{"src/shop/api.py", "Router", resolve.External, "fastapi.APIRouter"},
+		{
+			"src/shop/api.py",
+			"fastapi.FastAPI",
+			resolve.External,
+			"fastapi.FastAPI",
+		},
+		{
+			"src/shop/api.py",
+			"routing.APIRouter",
+			resolve.External,
+			"fastapi.routing.APIRouter",
+		},
+		{
+			"src/shop/api.py",
+			"router",
+			resolve.ProjectVariable,
+			"src/shop/api.py:router",
+		},
+		{
+			"src/shop/app.py",
+			"router",
+			resolve.ProjectVariable,
+			"src/shop/api.py:router",
+		},
+		{
+			"src/shop/app.py",
+			"make",
+			resolve.ProjectSymbol,
+			"src/shop/api.py:make",
+		},
+		{"src/shop/app.py", "fa.FastAPI", resolve.External, "fastapi.FastAPI"},
+		{"src/shop/app.py", "missing", resolve.Unknown, ""},
+		{"src/shop/app.py", "make()", resolve.Unknown, ""},
+	}
+
+	for _, tc := range cases {
+		got := p.resolver.Reference(tc.path, "", tc.expr)
+
+		name := got.External
+		if got.Kind == resolve.ProjectSymbol ||
+			got.Kind == resolve.ProjectVariable {
+			name = got.Target.File + ":" + got.Target.Symbol
+		}
+
+		if got.Kind != tc.kind || name != tc.want {
+			t.Errorf(
+				"Reference(%s in %s) = kind %d, %q (%q), want kind %d, %q",
+				tc.expr, tc.path, got.Kind, name, got.Reason, tc.kind, tc.want,
+			)
+		}
+	}
+}
+
+func TestNamesListsEveryNameAnImportCanUseForAProjectSymbol(t *testing.T) {
+	p := newProject(t, 8, map[string]string{
+		"src/shop/__init__.py": "",
+		"src/shop/pay.py":      "class Gateway:\n    def charge(self):\n        pass\n",
+	})
+
+	got := p.resolver.Names(resolve.Target{
+		File:   "src/shop/pay.py",
+		Symbol: "Gateway.charge",
+	})
+	want := []string{"src.shop.pay.Gateway.charge", "shop.pay.Gateway.charge"}
+
+	if !slices.Equal(got, want) {
+		t.Errorf("Names = %v, want %v", got, want)
+	}
+}
+
+func TestAVariableAssignedFromAClassBindsToThatClass(t *testing.T) {
+	p := newProject(t, 8, map[string]string{
+		"queues.py": "class Publisher:\n    def send(self, queue):\n        pass\n\n\nclass Other:\n    pass\n",
+		"app.py": `from .queues import Publisher, Other
+
+publisher = Publisher()
+twice = Publisher()
+twice = Other()
+unknown = build()
+
+
+def handle():
+    local = Publisher()
+    local.send("a")
+    publisher.send("b")
+    twice.send("c")
+    unknown.send("d")
+
+
+class Service:
+    queue = Publisher()
+
+    def run(self):
+        self.queue.send("e")
+`,
+	})
+
+	p.assertCall("app.py", "local.send", "queues.py:Publisher.send")
+	p.assertCall("app.py", "publisher.send", "queues.py:Publisher.send")
+	p.assertUnresolved(
+		"app.py",
+		"twice.send",
+		"a value whose type is not known",
+	)
+	p.assertUnresolved(
+		"app.py",
+		"unknown.send",
+		"a value whose type is not known",
+	)
+	p.assertCall("app.py", "self.queue.send", "queues.py:Publisher.send")
+
+	got := p.resolver.Value("app.py", "handle", "local")
+	if got.Resolved() ||
+		!strings.Contains(got.Reason, "variable of a function") {
+		t.Errorf("Value(local) = %q (%q), want a reason", got.Text, got.Reason)
+	}
+}
+
+func TestAVariableDefinedFromItselfTerminates(t *testing.T) {
+	p := newProject(t, 8, map[string]string{
+		"loop.py": "def run(session):\n    session = session.begin()\n    session.commit()\n    a = b.start()\n    b = a.start()\n    a.go()\n",
+	})
+
+	p.assertUnresolved("loop.py", "session.commit", "")
+	p.assertUnresolved("loop.py", "a.go", "")
+}

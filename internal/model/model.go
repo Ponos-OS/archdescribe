@@ -70,13 +70,16 @@ type Service struct {
 }
 
 type EntryPoint struct {
-	ID       string         `json:"id"`
-	Kind     EntryPointKind `json:"kind"`
-	Method   string         `json:"method"`
-	Path     string         `json:"path"`
-	Handler  string         `json:"handler"`
-	Summary  string         `json:"summary,omitempty"`
-	Location Location       `json:"location"`
+	ID      string         `json:"id"`
+	Kind    EntryPointKind `json:"kind"`
+	Method  string         `json:"method"`
+	Path    string         `json:"path"`
+	Handler string         `json:"handler"`
+	Summary string         `json:"summary,omitempty"`
+	// Hidden is true when the framework leaves the entry point out of the
+	// service's published API description.
+	Hidden   bool     `json:"hidden,omitempty"`
+	Location Location `json:"location"`
 }
 
 // Operation is something an entry point does. Operations of one entry point

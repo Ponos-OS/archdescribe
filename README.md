@@ -41,7 +41,13 @@ resolve:
   depth: 8
 
 detectors:
-  rules: []
+  disable: []
+  rules:
+    - name: publisher
+      call: shop.queues.Publisher.send
+      kind: broker.publish
+      target: 0
+      system: RabbitMQ
 ```
 
 `resolve.depth` (1 to 50, default 8) is how many imports, re-exports, aliases and base classes one lookup follows before it gives up and reports why. Paths are relative to the file. Directories the tool writes (`extraction.dir`, each output `dir`) are created. The `c4` format takes one option, `project`, the LikeC4 project name.
@@ -59,7 +65,7 @@ Dependencies point one way, which depguard enforces in `.golangci.yml`: `model` 
 
 ## Reading source files
 
-`extract` finds the files of each service (skipping what a `.gitignore` from the configuration directory down leaves out, what `ignore` matches relative to the configuration directory, `.git` and symbolic links), reads them in parallel and writes, for each file, its symbols, imports, calls, decorators, comments and syntax errors into the service file. A file with a syntax error is reported on stderr with its line and still extracted as far as it could be read; it does not stop the run. Files are listed in path order and nothing depends on the order they finish in, so the same input gives byte-identical output. Calls and argument texts are cut at 512 bytes.
+`extract` finds the files of each service (skipping what a `.gitignore` from the configuration directory down leaves out, what `ignore` matches relative to the configuration directory, `.git` and symbolic links), reads them in parallel and writes, for each file, its symbols, imports, calls, constants, loops over names, decorators, comments and syntax errors into the service file, after the entry points the detectors found in them. A file with a syntax error is reported on stderr with its line and still extracted as far as it could be read; it does not stop the run. Files are listed in path order and nothing depends on the order they finish in, so the same input gives byte-identical output. Calls and argument texts are cut at 512 bytes.
 
 ### The Python parser
 
@@ -73,17 +79,15 @@ Python is read with [gotreesitter](https://github.com/odvcencio/gotreesitter), a
 
 ### Speed and memory
 
-Measured on 16 cores. Nestral's `backend/nestral` and `backend/persistor` (498 files after `.gitignore`) take 0.6 s and 44 MB of resident memory.
-
-Results are handed to the writer in path order and appended to the service file as they arrive, with at most twice as many files started ahead of the writer as there are workers, so memory depends on the number of workers and the largest file, not on the number of files. Copies of `backend/nestral` under one service root:
+Measured on 16 cores, on copies of Nestral's `backend/nestral/src` under one service root, from reading the files to writing the service file:
 
 | Files |   Time | Max resident memory |
 | ----: | -----: | ------------------: |
-|   364 | 0.46 s |               41 MB |
-| 1,456 |  1.4 s |               46 MB |
-| 5,824 |  4.9 s |               49 MB |
+|   495 | 0.65 s |               55 MB |
+| 1,980 |  2.0 s |              106 MB |
+| 7,920 |  7.1 s |              341 MB |
 
-Without streaming the same runs took 60, 132 and 402 MB.
+Memory grows with the number of files of one service, about 40 KB a file. Reading alone would not: files are parsed in parallel and handed on in path order with at most twice as many started ahead as there are workers, and that is how they used to be written, which kept a run at 41 to 49 MB from 364 to 5,824 files. Finding entry points binds names across the whole service (imports, base classes, constants), so the facts of one service are held until detection is done, then written. Services are processed one after the other, so the cost is that of the largest service.
 
 ## Resolving calls
 
@@ -94,7 +98,7 @@ Without streaming the same runs took 60, 132 and 402 MB.
 - **Constants.** An argument that is a literal, or a name assigned a literal at module level or in a class body (directly, through other constants, or imported), resolves to that literal.
 - **Unresolved, with a reason:** a receiver whose class is not known (`self.broker.publish`, a parameter), a name from outside the project, a name assigned more than once, a value computed or read at run time (a call, an f-string, `settings.queue`), and a chain longer than `resolve.depth`. Cycles end the same way.
 
-Not read yet: type annotations of parameters and attributes, which is what would bind `broker.publish` when `broker` is an argument.
+Not read yet: type annotations of parameters and attributes, which is what would bind `broker.publish` when `broker` is an argument, and attributes kept on `self`.
 
 ### Python conventions
 
@@ -102,3 +106,15 @@ Not read yet: type annotations of parameters and attributes, which is what would
 - A leading dot in an import is the package of the importing file, each further dot the package above it.
 - The receiver is `self` or `cls`. A method is abstract when it is marked `abstractmethod` or its class is a `Protocol`.
 - A literal is a plain quoted string or digits; f-strings and bytes are not, and escape sequences are kept as written.
+
+## Detectors
+
+A detector recognizes entry points or operations in the facts of one service. Built-in detectors are Go packages, one per framework (`internal/detect/fastapi`), built into a `detect.Registry` in `cmd/archdescribe` and passed down; nothing registers itself. `archdescribe detectors` lists every detector in effect with where it comes from (`built-in`, or `configuration` with the line of the rule) and which are switched off.
+
+- **FastAPI.** The apps (`FastAPI()`) and routers (`APIRouter()`) of a service are the variables assigned from those calls, found whether they are at module level or inside a function, and also through a function declared to return one. A route is a function decorated with `get`, `post`, `put`, `patch`, `delete`, `options`, `head` or `trace` on one of them. Its path is the path in the decorator, behind the `prefix` of its router and of each `include_router` that leads from an app to it, including routers included in a loop over a list of names. A router that no app includes has no entry points. The summary is the `summary` of the decorator, or the first line of the docstring. A route with `include_in_schema=False` is kept, marked `hidden`. A path or prefix that is not a literal is listed as unresolved, with the reason, and its route is left out.
+- **Rules.** A rule in `detectors.rules` makes every call to `call` an operation of `kind`, with the table, queue, key or URL read from argument `target` (a position, or the name of a keyword argument) and an optional `system`. `call` is the name an import can use for the function (`shop.queues.Publisher.send`) or the dotted name of a library function as imported (`redis.asyncio.Redis.get`). A target that is not a literal or a constant is listed as unresolved. Rules are matched on the facts, and what they find joins the flows when entry points are linked to their operations.
+- **Switching off.** `detectors.disable` names built-in detectors that must not run, such as a framework that is imported but not served.
+
+Instances are followed one step: a variable assigned once from a call to a class of the project (`publisher = Publisher()`, also inside a function) is an instance of that class, so `publisher.send` binds to `Publisher.send`.
+
+The route set of Nestral and of Persistor equals the one in their committed `openapi.json` files; `make integration_test` checks it.

@@ -15,19 +15,32 @@ const (
 	kindModule
 	kindSymbol
 	kindConstant
+	// kindLocal is a variable of a function, kept from one call.
+	kindLocal
 )
 
 // entity is what a name led to. unit is nil for a package that only has
-// files below it. reason is set when kind is kindNone.
+// files below it. reason is set when kind is kindNone, and external when the
+// name leads outside the project, to the dotted name it is imported as.
 type entity struct {
-	kind   entityKind
-	unit   *unit
-	name   string
-	reason string
+	kind     entityKind
+	unit     *unit
+	name     string
+	reason   string
+	external string
 }
 
 func noEntity(reason string) entity {
-	return entity{kind: kindNone, unit: nil, name: "", reason: reason}
+	return entity{
+		kind: kindNone, unit: nil, name: "", reason: reason, external: "",
+	}
+}
+
+func externalEntity(name string) entity {
+	found := noEntity("imported from outside the project: " + name)
+	found.external = name
+
+	return found
 }
 
 func (r *Resolver) depthReached(name string) entity {
@@ -116,6 +129,8 @@ func (r *Resolver) follow(bound binding, hops int) entity {
 	module := r.moduleNamed(bound.module)
 
 	switch {
+	case module.external != "":
+		return externalEntity(dotted(bound.module, bound.name))
 	case module.kind == kindNone:
 		return module
 	case module.unit == nil:
@@ -146,13 +161,20 @@ func (r *Resolver) member(from entity, name string, hops int) entity {
 		return r.name(from.unit, name, hops+1)
 	case kindSymbol:
 		return r.classMember(from, name, hops+1, map[string]bool{})
-	case kindConstant:
+	case kindConstant, kindLocal:
+		if class, ok := r.constructed(from, hops); ok {
+			return r.classMember(class, name, hops+1, map[string]bool{})
+		}
+
 		return noEntity(fmt.Sprintf(
 			"%s is an attribute of %s, a value whose type is not known",
 			name,
 			from.name,
 		))
 	case kindNone:
+		if from.external != "" {
+			return externalEntity(dotted(from.external, name))
+		}
 	}
 
 	return from
@@ -223,7 +245,7 @@ func (r *Resolver) path(
 	current, rest := r.head(u, in, parts, hops)
 
 	for _, part := range rest {
-		if current.kind == kindNone {
+		if current.kind == kindNone && current.external == "" {
 			return current
 		}
 
@@ -250,7 +272,48 @@ func (r *Resolver) head(
 		}, parts[1:]
 	}
 
+	if local, found := localVariable(u, in, parts[0]); found {
+		return local, parts[1:]
+	}
+
 	return r.name(u, parts[0], hops), parts[1:]
+}
+
+// localVariable finds a variable assigned from a call in the symbol in or in
+// one around it.
+func localVariable(u *unit, in, name string) (entity, bool) {
+	for scope := in; scope != ""; scope = parent(scope) {
+		key := dotted(scope, name)
+		if _, found := u.assigned[key]; found {
+			return entity{
+				kind: kindLocal, unit: u, name: key, reason: "", external: "",
+			}, true
+		}
+	}
+
+	return noEntity(""), false
+}
+
+// constructed is the class a variable is the one instance of: it is assigned
+// once, from a call to a class of the project.
+func (r *Resolver) constructed(variable entity, hops int) (entity, bool) {
+	calls := variable.unit.assigned[variable.name]
+	if len(calls) != 1 || hops > r.depth {
+		return noEntity(""), false
+	}
+
+	found := r.path(
+		variable.unit,
+		calls[0].In,
+		strings.Split(calls[0].Callee, "."),
+		hops+1,
+	)
+
+	if symbol, ok := found.symbol(); ok && symbol.Kind == model.Class {
+		return found, true
+	}
+
+	return noEntity(""), false
 }
 
 // enclosingClass is the innermost class around the symbol in.

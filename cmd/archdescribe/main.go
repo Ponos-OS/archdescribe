@@ -9,6 +9,8 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/kasir-barati/archdescribe"
+	"github.com/kasir-barati/archdescribe/internal/detect"
+	"github.com/kasir-barati/archdescribe/internal/detect/fastapi"
 	"github.com/kasir-barati/archdescribe/internal/emit"
 	"github.com/kasir-barati/archdescribe/internal/emit/c4"
 	"github.com/kasir-barati/archdescribe/internal/lang"
@@ -24,8 +26,9 @@ func main() {
 
 func newTool() archdescribe.Tool {
 	return archdescribe.Tool{
-		Emitters: emit.NewRegistry(c4.Emitter{}),
-		Parsers:  lang.NewRegistry(python.New()),
+		Emitters:  emit.NewRegistry(c4.Emitter{}),
+		Parsers:   lang.NewRegistry(python.New()),
+		Detectors: detect.NewRegistry(fastapi.New()),
 	}
 }
 
@@ -56,6 +59,7 @@ func newRootCommand(tool archdescribe.Tool) *cobra.Command {
 		newExtractCommand(tool, configPath),
 		newGenerateCommand(tool, configPath),
 		newCheckCommand(tool, configPath),
+		newDetectorsCommand(tool, configPath),
 		newVersionCommand(tool),
 	)
 

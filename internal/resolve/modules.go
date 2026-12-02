@@ -56,7 +56,7 @@ func (r *Resolver) moduleNamed(name string) entity {
 			return entity{kind: kindModule, unit: nil, name: name, reason: ""}
 		}
 
-		return noEntity("imported from outside the project: " + name)
+		return externalEntity(name)
 	case 1:
 		return entity{kind: kindModule, unit: found[0], name: name, reason: ""}
 	default:

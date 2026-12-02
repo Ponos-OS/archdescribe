@@ -38,8 +38,12 @@ func (v Value) Resolved() bool { return v.Reason == "" }
 
 type unit struct {
 	file      model.SourceFile
+	names     []string
 	symbols   map[string]model.Symbol
 	constants map[string][]model.Constant
+	// assigned holds the calls whose result is kept in a variable, by the
+	// qualified name of the variable.
+	assigned  map[string][]model.Call
 	bindings  map[string]binding
 	wildcards []string
 }
@@ -137,8 +141,10 @@ func (r *Resolver) sortedUnits() []*unit {
 func (r *Resolver) add(file model.SourceFile, names []string) {
 	u := &unit{
 		file:      file,
+		names:     names,
 		symbols:   make(map[string]model.Symbol, len(file.Symbols)),
 		constants: map[string][]model.Constant{},
+		assigned:  map[string][]model.Call{},
 		bindings:  map[string]binding{},
 		wildcards: nil,
 	}
@@ -152,6 +158,13 @@ func (r *Resolver) add(file model.SourceFile, names []string) {
 			u.constants[constant.Qualified],
 			constant,
 		)
+	}
+
+	for _, call := range file.Calls {
+		if call.AssignedTo != "" {
+			key := dotted(call.In, call.AssignedTo)
+			u.assigned[key] = append(u.assigned[key], call)
+		}
 	}
 
 	r.units[file.Path] = u

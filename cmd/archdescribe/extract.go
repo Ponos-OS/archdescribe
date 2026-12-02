@@ -34,8 +34,8 @@ func newExtractCommand(
 
 			_, err = fmt.Fprintf(
 				command.OutOrStdout(),
-				"read %d files, %d syntax errors\n",
-				report.Files, len(report.SyntaxErrors),
+				"read %d files, %d syntax errors, found %d entry points\n",
+				report.Files, len(report.SyntaxErrors), report.EntryPoints,
 			)
 			if err != nil {
 				return fmt.Errorf("writing the summary: %w", err)

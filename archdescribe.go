@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"github.com/kasir-barati/archdescribe/internal/config"
+	"github.com/kasir-barati/archdescribe/internal/detect"
 	"github.com/kasir-barati/archdescribe/internal/emit"
 	"github.com/kasir-barati/archdescribe/internal/lang"
 	"github.com/kasir-barati/archdescribe/internal/model"
@@ -32,8 +33,9 @@ var (
 // Tool is everything the commands work with: the formats and the languages
 // that were built in.
 type Tool struct {
-	Emitters emit.Registry
-	Parsers  lang.Registry
+	Emitters  emit.Registry
+	Parsers   lang.Registry
+	Detectors detect.Registry
 }
 
 func (t Tool) load(path string) (config.Config, error) {
@@ -53,10 +55,17 @@ func (t Tool) load(path string) (config.Config, error) {
 		}
 	}
 
-	return config.Load(
-		path,
-		config.Known{Languages: t.Parsers.Languages(), Formats: formats},
-	)
+	kinds := make([]string, 0, len(model.OperationKinds()))
+	for _, kind := range model.OperationKinds() {
+		kinds = append(kinds, string(kind))
+	}
+
+	return config.Load(path, config.Known{
+		Languages:      t.Parsers.Languages(),
+		Formats:        formats,
+		OperationKinds: kinds,
+		Detectors:      t.Detectors.Names(),
+	})
 }
 
 // Generate writes the outputs of the configuration from the extracted files.

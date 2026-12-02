@@ -16,6 +16,7 @@ type SourceFile struct {
 	Imports      []Import      `json:"imports"`
 	Calls        []Call        `json:"calls"`
 	Constants    []Constant    `json:"constants"`
+	Loops        []Loop        `json:"loops"`
 	Comments     []RawComment  `json:"comments"`
 	SyntaxErrors []SyntaxError `json:"syntaxErrors"`
 }
@@ -30,6 +31,22 @@ type Symbol struct {
 	Async      bool        `json:"async,omitempty"`
 	Bases      []string    `json:"bases,omitempty"`
 	Decorators []Decorator `json:"decorators,omitempty"`
+	// Returns is the declared return type as written, empty when none.
+	Returns string `json:"returns,omitempty"`
+	// Doc is the documentation string of the symbol as written between its
+	// quotes, empty when it has none.
+	Doc string `json:"doc,omitempty"`
+}
+
+// Loop is a loop over a fixed list of names, such as
+// for router in (users, runs):. The calls on lines Line to EndLine of the
+// symbol In run once for each of Items.
+type Loop struct {
+	Variable string   `json:"variable"`
+	Items    []string `json:"items"`
+	In       string   `json:"in,omitempty"`
+	Line     int      `json:"line"`
+	EndLine  int      `json:"endLine"`
 }
 
 // Decorator is the expression applied above a symbol, such as
@@ -64,11 +81,15 @@ type ImportedName struct {
 
 // Call is a call expression. In is the qualified name of the symbol it sits
 // in, empty at module level.
+//
+// AssignedTo is the name the result is kept in when the call is the whole
+// right side of an assignment, such as router in router = APIRouter().
 type Call struct {
-	Callee    string     `json:"callee"`
-	Arguments []Argument `json:"arguments,omitempty"`
-	In        string     `json:"in,omitempty"`
-	Line      int        `json:"line"`
+	Callee     string     `json:"callee"`
+	Arguments  []Argument `json:"arguments,omitempty"`
+	In         string     `json:"in,omitempty"`
+	AssignedTo string     `json:"assignedTo,omitempty"`
+	Line       int        `json:"line"`
 }
 
 type ValueKind string

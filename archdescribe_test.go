@@ -3,12 +3,15 @@ package archdescribe_test
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
 	"go.uber.org/goleak"
 
 	"github.com/kasir-barati/archdescribe"
+	"github.com/kasir-barati/archdescribe/internal/detect"
+	"github.com/kasir-barati/archdescribe/internal/detect/fastapi"
 	"github.com/kasir-barati/archdescribe/internal/emit"
 	"github.com/kasir-barati/archdescribe/internal/emit/c4"
 	"github.com/kasir-barati/archdescribe/internal/lang"
@@ -40,8 +43,9 @@ outputs:
 
 func tool() archdescribe.Tool {
 	return archdescribe.Tool{
-		Emitters: emit.NewRegistry(c4.Emitter{}),
-		Parsers:  lang.NewRegistry(python.New()),
+		Emitters:  emit.NewRegistry(c4.Emitter{}),
+		Parsers:   lang.NewRegistry(python.New()),
+		Detectors: detect.NewRegistry(fastapi.New()),
 	}
 }
 
@@ -167,7 +171,7 @@ func extractedProject(t *testing.T) (string, archdescribe.Report) {
 
 	dir := project(t)
 	sources := map[string]string{
-		"orders-api/routes.py":  "from fastapi import APIRouter\n\nrouter = APIRouter()\n\n\n@router.post(\"/orders\")\ndef create_order():\n    return {}\n",
+		"orders-api/routes.py":  "from fastapi import APIRouter, FastAPI\n\nrouter = APIRouter()\napp = FastAPI()\napp.include_router(router, prefix=\"/v1\")\n\n\n@router.post(\"/orders\")\ndef create_order():\n    \"\"\"Places an order.\"\"\"\n    return {}\n",
 		"orders-api/broken.py":  "def broken(:\n    pass\n",
 		"orders-api/notes.txt":  "not python",
 		"orders-api/.gitignore": "ignored.py\n",
@@ -233,5 +237,105 @@ func TestExtractWritesTheFilesOfEveryServiceSortedByPath(t *testing.T) {
 
 	if got := files[1].Symbols[0].Decorators[0].Name; got != "router.post" {
 		t.Errorf("decorator = %q, want router.post", got)
+	}
+}
+
+func TestExtractWritesTheEntryPointsTheDetectorsFound(t *testing.T) {
+	dir, report := extractedProject(t)
+
+	if report.EntryPoints != 1 {
+		t.Errorf("found %d entry points, want 1", report.EntryPoints)
+	}
+
+	extracted, err := model.Read(
+		filepath.Join(dir, "extracted"),
+		archdescribe.Version,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := model.EntryPoint{
+		ID:       "POST /v1/orders",
+		Kind:     model.HTTP,
+		Method:   "POST",
+		Path:     "/v1/orders",
+		Handler:  "create_order",
+		Summary:  "Places an order.",
+		Location: model.Location{File: "routes.py", Line: 9},
+	}
+
+	got := extracted.Services[0].EntryPoints
+	if len(got) != 1 || got[0] != want {
+		t.Errorf("entry points = %+v, want %+v", got, want)
+	}
+}
+
+func TestExtractWithADetectorSwitchedOffFindsNoEntryPoints(t *testing.T) {
+	dir := project(t)
+
+	config := configFile + "detectors:\n  disable: [fastapi]\n"
+	if err := os.WriteFile(
+		filepath.Join(dir, "archdescribe.yaml"), []byte(config), 0o600,
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	source := "from fastapi import FastAPI\n\napp = FastAPI()\n\n\n@app.get(\"/health\")\ndef health():\n    pass\n"
+	if err := os.WriteFile(
+		filepath.Join(dir, "orders-api", "main.py"), []byte(source), 0o600,
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	report, err := tool().Extract(t.Context(), filepath.Join(dir, "archdescribe.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if report.EntryPoints != 0 {
+		t.Errorf(
+			"found %d entry points, want none with fastapi disabled",
+			report.EntryPoints,
+		)
+	}
+}
+
+func TestListDetectorsShowsEachOneWithItsOrigin(t *testing.T) {
+	dir := project(t)
+
+	config := configFile + `detectors:
+  disable: [fastapi]
+  rules:
+    - name: publisher
+      call: shop.queues.Publisher.send
+      kind: broker.publish
+      target: 0
+`
+	path := filepath.Join(dir, "archdescribe.yaml")
+
+	if err := os.WriteFile(path, []byte(config), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := tool().ListDetectors(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := []archdescribe.DetectorInfo{
+		{
+			Name: "fastapi", Origin: archdescribe.BuiltIn,
+			Language: "python", Disabled: true,
+		},
+		{
+			Name:   "publisher",
+			Origin: archdescribe.Configuration,
+			Detail: path + ":" + "20: shop.queues.Publisher.send is broker.publish",
+		},
+	}
+
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("detectors = %+v, want %+v", got, want)
 	}
 }

@@ -8,12 +8,19 @@ import (
 	"path/filepath"
 
 	"github.com/kasir-barati/archdescribe/internal/config"
+	"github.com/kasir-barati/archdescribe/internal/detect"
 	"github.com/kasir-barati/archdescribe/internal/lang"
 	"github.com/kasir-barati/archdescribe/internal/model"
+	"github.com/kasir-barati/archdescribe/internal/resolve"
 	"github.com/kasir-barati/archdescribe/internal/walk"
 )
 
-var errNoParser = errors.New("no parser is registered for the language")
+var (
+	errNoParser      = errors.New("no parser is registered for the language")
+	errNoConventions = errors.New(
+		"the parser of the language has no resolve conventions",
+	)
+)
 
 // SyntaxProblem is a syntax error found in a source file. The file is still
 // extracted, as far as it could be read.
@@ -27,12 +34,13 @@ type SyntaxProblem struct {
 // Report says what Extract read.
 type Report struct {
 	Files        int
+	EntryPoints  int
 	SyntaxErrors []SyntaxProblem
 }
 
-// Extract reads the source of every service into the extracted files. Each
-// file is written as soon as it is read, so memory does not grow with the
-// number of files.
+// Extract reads the source of every service, finds its entry points and
+// writes the extracted files. The facts of one service are held in memory
+// until detection is done, so memory grows with the largest service.
 func (t Tool) Extract(ctx context.Context, configPath string) (Report, error) {
 	cfg, err := t.load(configPath)
 	if err != nil {
@@ -52,7 +60,7 @@ func (t Tool) Extract(ctx context.Context, configPath string) (Report, error) {
 			return Report{}, fmt.Errorf("%w %q", errNoParser, service.Language)
 		}
 
-		if err := extractService(
+		if err := t.extractService(
 			ctx,
 			writer,
 			cfg,
@@ -71,7 +79,7 @@ func (t Tool) Extract(ctx context.Context, configPath string) (Report, error) {
 	return report, nil
 }
 
-func extractService(
+func (t Tool) extractService(
 	ctx context.Context,
 	writer *model.Writer,
 	cfg config.Config,
@@ -89,10 +97,7 @@ func extractService(
 		return fmt.Errorf("finding the files: %w", err)
 	}
 
-	output, err := writer.Service(emptyService(service))
-	if err != nil {
-		return err
-	}
+	files := make([]model.SourceFile, 0, len(paths))
 
 	err = walk.Each(
 		ctx,
@@ -112,9 +117,79 @@ func extractService(
 				})
 			}
 
-			return output.Add(file)
+			files = append(files, file)
+
+			return nil
 		},
 	)
+	if err != nil {
+		return err
+	}
+
+	found, err := t.detect(cfg, service, parser, files)
+	if err != nil {
+		return err
+	}
+
+	report.EntryPoints += len(found.EntryPoints)
+
+	return writeService(writer, service, found, files)
+}
+
+// detect finds what the detectors of the service's language recognize. The
+// facts of the whole service are needed at once, so unlike reading, this
+// step holds them all in memory.
+func (t Tool) detect(
+	cfg config.Config,
+	service config.Service,
+	parser lang.Parser,
+	files []model.SourceFile,
+) (detect.Result, error) {
+	conventions, ok := parser.(resolve.Conventions)
+	if !ok {
+		return detect.Result{}, fmt.Errorf(
+			"%w %q", errNoConventions, service.Language,
+		)
+	}
+
+	input := detect.Input{
+		Service:  service.Name,
+		Files:    files,
+		Resolver: resolve.New(files, cfg.ResolveDepth, conventions),
+	}
+
+	var found detect.Result
+
+	for _, detector := range t.Detectors.For(
+		service.Language,
+		cfg.Detectors.Disable,
+	) {
+		found.Add(detector.EntryPoints(input))
+	}
+
+	return found, nil
+}
+
+func writeService(
+	writer *model.Writer,
+	service config.Service,
+	found detect.Result,
+	files []model.SourceFile,
+) error {
+	head := emptyService(service)
+	head.EntryPoints = append(head.EntryPoints, found.EntryPoints...)
+	head.Unresolved = append(head.Unresolved, found.Unresolved...)
+
+	output, err := writer.Service(head)
+	if err != nil {
+		return err
+	}
+
+	for _, file := range files {
+		if err = output.Add(file); err != nil {
+			break
+		}
+	}
 
 	return errors.Join(err, output.Close())
 }

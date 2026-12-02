@@ -178,6 +178,44 @@ linters:
             - github.com/bmatcuk/doublestar
             - github.com/go-git/go-git/v5/plumbing/format/gitignore
             - github.com/kasir-barati/archdescribe/internal/walk
+        detect:
+          list-mode: original
+          files: ["**/internal/detect/*.go", "!$test"]
+          allow:
+            - $gostd
+            - github.com/kasir-barati/archdescribe/internal/model
+            - github.com/kasir-barati/archdescribe/internal/resolve
+            - github.com/kasir-barati/archdescribe/internal/detect
+        detect-test:
+          list-mode: original
+          files: ["**/internal/detect/*_test.go"]
+          allow:
+            - $gostd
+            - go.uber.org/goleak
+            - github.com/kasir-barati/archdescribe/internal/lang/python
+            - github.com/kasir-barati/archdescribe/internal/model
+            - github.com/kasir-barati/archdescribe/internal/resolve
+            - github.com/kasir-barati/archdescribe/internal/detect
+        detect-fastapi:
+          list-mode: original
+          files: ["**/internal/detect/fastapi/**", "!$test"]
+          allow:
+            - $gostd
+            - github.com/kasir-barati/archdescribe/internal/model
+            - github.com/kasir-barati/archdescribe/internal/resolve
+            - github.com/kasir-barati/archdescribe/internal/detect
+            - github.com/kasir-barati/archdescribe/internal/detect/fastapi
+        detect-fastapi-test:
+          list-mode: original
+          files: ["**/internal/detect/fastapi/*_test.go"]
+          allow:
+            - $gostd
+            - go.uber.org/goleak
+            - github.com/kasir-barati/archdescribe/internal/lang/python
+            - github.com/kasir-barati/archdescribe/internal/model
+            - github.com/kasir-barati/archdescribe/internal/resolve
+            - github.com/kasir-barati/archdescribe/internal/detect
+            - github.com/kasir-barati/archdescribe/internal/detect/fastapi
         resolve:
           list-mode: original
           files: ["**/internal/resolve/**", "!$test"]
@@ -196,17 +234,19 @@ linters:
             - github.com/kasir-barati/archdescribe/internal/resolve
         root:
           list-mode: original
-          files: ["**/archdescribe.go"]
+          files: ["**/tools/archdescribe/*.go", "!$test"]
           allow:
             - $gostd
             - github.com/kasir-barati/archdescribe/internal/config
+            - github.com/kasir-barati/archdescribe/internal/detect
+            - github.com/kasir-barati/archdescribe/internal/resolve
             - github.com/kasir-barati/archdescribe/internal/emit
             - github.com/kasir-barati/archdescribe/internal/lang
             - github.com/kasir-barati/archdescribe/internal/model
             - github.com/kasir-barati/archdescribe/internal/walk
         root-test:
           list-mode: original
-          files: ["**/archdescribe_test.go"]
+          files: ["**/tools/archdescribe/*_test.go"]
           allow:
             - $gostd
             - go.uber.org/goleak
@@ -223,6 +263,10 @@ linters:
             - github.com/spf13/cobra
             - github.com/kasir-barati/archdescribe
             - github.com/kasir-barati/archdescribe/internal/lang
+            - github.com/kasir-barati/archdescribe/internal/detect
+            - github.com/kasir-barati/archdescribe/internal/detect/fastapi
+            - github.com/kasir-barati/archdescribe/internal/emit
+            - github.com/kasir-barati/archdescribe/internal/emit/c4
           deny:
             - pkg: github.com/kasir-barati/archdescribe/internal/config
               desc: cmd goes through the root package

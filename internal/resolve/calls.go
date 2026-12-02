@@ -35,7 +35,7 @@ func (r *Resolver) Call(path string, call model.Call) Resolution {
 		return r.callTargets(found)
 	case kindModule:
 		return unresolved("%s is a module, not something to call", call.Callee)
-	case kindConstant:
+	case kindConstant, kindLocal:
 		return unresolved(
 			"%s is a constant, and what it holds is not known",
 			call.Callee,

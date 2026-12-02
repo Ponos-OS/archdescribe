@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -51,5 +53,69 @@ func TestGenerateReadsTheConfigurationNamedByTheFlag(t *testing.T) {
 	if err == nil ||
 		!strings.Contains(err.Error(), "reading the configuration") {
 		t.Errorf("error = %v", err)
+	}
+}
+
+func TestDetectorsListsTheBuiltInOnesAndTheRulesOfTheConfiguration(
+	t *testing.T,
+) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "api"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+
+	config := `version: 1
+services:
+  - name: api
+    root: api
+    language: python
+extraction:
+  dir: extracted
+outputs:
+  - format: c4
+    dir: out
+    options:
+      project: shop
+detectors:
+  rules:
+    - name: publisher
+      call: shop.queues.Publisher.send
+      kind: broker.publish
+      target: 0
+`
+	path := filepath.Join(dir, "archdescribe.yaml")
+
+	if err := os.WriteFile(path, []byte(config), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var out bytes.Buffer
+
+	if err := run([]string{"detectors", "--config", path}, &out); err != nil {
+		t.Fatal(err)
+	}
+
+	want := [][]string{
+		{"fastapi", "built-in", "python", "in effect"},
+		{
+			"publisher",
+			"configuration",
+			"shop.queues.Publisher.send",
+			"is",
+			"broker.publish",
+		},
+	}
+
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if len(lines) != len(want) {
+		t.Fatalf("output = %q, want %d lines", out.String(), len(want))
+	}
+
+	for i, words := range want {
+		for _, word := range words {
+			if !strings.Contains(lines[i], word) {
+				t.Errorf("line %q does not mention %q", lines[i], word)
+			}
+		}
 	}
 }

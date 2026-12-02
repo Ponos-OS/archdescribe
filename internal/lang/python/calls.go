@@ -9,11 +9,20 @@ import (
 )
 
 func (e *extractor) call(node *gotreesitter.Node, sc scope) {
+	e.callAssigned(node, sc, "")
+}
+
+func (e *extractor) callAssigned(
+	node *gotreesitter.Node,
+	sc scope,
+	assignedTo string,
+) {
 	e.file.Calls = append(e.file.Calls, model.Call{
-		Callee:    e.calleeText(node),
-		Arguments: e.arguments(e.field(node, "arguments")),
-		In:        sc.qualified,
-		Line:      line(node),
+		Callee:     e.calleeText(node),
+		Arguments:  e.arguments(e.field(node, "arguments")),
+		In:         sc.qualified,
+		AssignedTo: assignedTo,
+		Line:       line(node),
 	})
 	e.children(node, sc)
 }

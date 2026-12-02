@@ -24,6 +24,9 @@ const (
 // DefaultResolveDepth is used when resolve.depth is not set.
 const DefaultResolveDepth = 8
 
+// yamlString is the tag the YAML library gives a string scalar.
+const yamlString = "!!str"
+
 // OptionError is one option a format does not accept.
 type OptionError struct {
 	Key     string
@@ -35,8 +38,11 @@ type OptionsValidator func(options map[string]any) []OptionError
 
 // Known is what the tool supports, which the file is checked against.
 type Known struct {
-	Languages []string
-	Formats   map[string]OptionsValidator
+	Languages      []string
+	Formats        map[string]OptionsValidator
+	OperationKinds []string
+	// Detectors names the built-in detectors.
+	Detectors []string
 }
 
 type Service struct {
@@ -65,6 +71,7 @@ type Config struct {
 	// ResolveDepth is how many imports, re-exports, aliases and base classes
 	// one lookup follows before giving up.
 	ResolveDepth int
+	Detectors    Detectors
 }
 
 // Load reads and validates the file at path. Paths inside it are relative to
@@ -148,9 +155,9 @@ func (r *reader) config(node *yaml.Node, base string, known Known) Config {
 		Ignore:           r.ignore(root),
 		FailOnUnresolved: r.unresolved(root),
 		ResolveDepth:     r.resolveDepth(root),
+		Detectors:        r.detectors(root, known),
 	}
 
-	r.detectors(root)
 	r.checkLayout(roots, dirs)
 
 	return cfg
@@ -224,7 +231,7 @@ func (r *reader) ignore(root object) []string {
 	for i, item := range items {
 		path := itemPath("ignore", i)
 
-		if item.Kind != yaml.ScalarNode || item.Tag != "!!str" {
+		if item.Kind != yaml.ScalarNode || item.Tag != yamlString {
 			r.addf(item, "%s must be a string", path)
 
 			continue
@@ -240,21 +247,6 @@ func (r *reader) ignore(root object) []string {
 	}
 
 	return globs
-}
-
-func (r *reader) detectors(root object) {
-	f := r.field(root, "detectors", false)
-	if !f.present() {
-		return
-	}
-
-	detectors := r.object(f.path, f.node, "rules")
-
-	for i, rule := range r.list(detectors, "rules", false) {
-		if rule.Kind != yaml.MappingNode {
-			r.addf(rule, "%s must be a mapping", itemPath(f.path+".rules", i))
-		}
-	}
 }
 
 func joinNames(names []string) string {

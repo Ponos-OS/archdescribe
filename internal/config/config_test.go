@@ -3,6 +3,7 @@ package config_test
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -39,7 +40,9 @@ detectors:
 
 func known() config.Known {
 	return config.Known{
-		Languages: []string{"python"},
+		Languages:      []string{"python"},
+		OperationKinds: []string{"broker.publish", "cache.read"},
+		Detectors:      []string{"fastapi", "strawberry"},
 		Formats: map[string]config.OptionsValidator{
 			"c4": func(options map[string]any) []config.OptionError {
 				var problems []config.OptionError
@@ -114,11 +117,39 @@ func replace(old, replacement string) string {
 func TestLoadAcceptsAValidFileAndResolvesPathsAgainstItsDirectory(
 	t *testing.T,
 ) {
-	path := workspace(t, validFile+"\nresolve:\n  depth: 3\n", serviceDirs()...)
+	withRules := replace(
+		"rules: []",
+		`disable: [strawberry]
+  rules:
+    - name: publisher
+      call: shop.queues.Publisher.send
+      kind: broker.publish
+      target: 0
+      system: RabbitMQ
+    - {name: cache, call: redis.Redis.get, kind: cache.read, target: key}`,
+	)
+	path := workspace(t, withRules+"\nresolve:\n  depth: 3\n", serviceDirs()...)
 
 	cfg, err := config.Load(path, known())
 	if err != nil {
 		t.Fatalf("a valid file was rejected: %v", err)
+	}
+
+	wantDetectors := config.Detectors{
+		Disable: []string{"strawberry"},
+		Rules: []config.Rule{
+			{
+				Name: "publisher", Call: "shop.queues.Publisher.send",
+				Kind: "broker.publish", System: "RabbitMQ", Line: 28,
+			},
+			{
+				Name: "cache", Call: "redis.Redis.get", Kind: "cache.read",
+				Keyword: "key", Line: 33,
+			},
+		},
+	}
+	if !reflect.DeepEqual(cfg.Detectors, wantDetectors) {
+		t.Errorf("Detectors = %+v, want %+v", cfg.Detectors, wantDetectors)
 	}
 
 	if cfg.ResolveDepth != 3 {
@@ -324,6 +355,58 @@ func TestLoadReportsEachProblem(t *testing.T) {
 			},
 		},
 		{
+			name: "a rule with an unknown kind and an unknown key",
+			file: replace(
+				"rules: []",
+				"rules:\n    - name: p\n      call: a.b\n      kind: db.nope\n      target: 0\n      colour: red",
+			),
+			dirs: serviceDirs(),
+			want: []string{
+				`archdescribe.yaml:29: detectors.rules[0].kind "db.nope" is not an operation kind; known kinds: broker.publish, cache.read`,
+				"archdescribe.yaml:31: detectors.rules[0].colour is not a known key; accepted keys: name, call, kind, target, system",
+			},
+		},
+		{
+			name: "a rule without a name, a call or a target",
+			file: replace("rules: []", "rules:\n    - kind: cache.read"),
+			dirs: serviceDirs(),
+			want: []string{
+				"archdescribe.yaml:27: detectors.rules[0].name is required",
+				"archdescribe.yaml:27: detectors.rules[0].call is required",
+				"archdescribe.yaml:27: detectors.rules[0].target is required",
+			},
+		},
+		{
+			name: "a rule target that is neither a position nor a keyword",
+			file: replace(
+				"rules: []",
+				"rules:\n    - name: p\n      call: a.b\n      kind: cache.read\n      target: -1",
+			),
+			dirs: serviceDirs(),
+			want: []string{
+				"archdescribe.yaml:30: detectors.rules[0].target must be the position of the argument (0, 1, ...) or the name of a keyword argument",
+			},
+		},
+		{
+			name: "two rules with the same name",
+			file: replace(
+				"rules: []",
+				"rules:\n    - {name: p, call: a.b, kind: cache.read, target: 0}\n    - {name: p, call: a.c, kind: cache.read, target: key}",
+			),
+			dirs: serviceDirs(),
+			want: []string{
+				`archdescribe.yaml:28: detectors.rules[1].name "p" is already used by detectors.rules[0].name`,
+			},
+		},
+		{
+			name: "a detector switched off that does not exist",
+			file: replace("rules: []", "disable: [fastapi, flask]"),
+			dirs: serviceDirs(),
+			want: []string{
+				`archdescribe.yaml:26: detectors.disable[1] "flask" is not a built-in detector; built-in detectors: fastapi, strawberry`,
+			},
+		},
+		{
 			name: "an unresolved value that is neither warn nor error",
 			file: replace("unresolved: warn", "unresolved: ignore"),
 			dirs: serviceDirs(),
@@ -468,6 +551,10 @@ outputs:
 
 	if cfg.FailOnUnresolved {
 		t.Error("FailOnUnresolved = true, want false (unresolved: warn)")
+	}
+
+	if len(cfg.Detectors.Rules) != 0 || len(cfg.Detectors.Disable) != 0 {
+		t.Errorf("Detectors = %+v, want none", cfg.Detectors)
 	}
 
 	if cfg.ResolveDepth != config.DefaultResolveDepth {

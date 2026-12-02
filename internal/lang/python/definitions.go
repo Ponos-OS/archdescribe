@@ -35,7 +35,7 @@ func (e *extractor) decorator(
 		return decorator
 	}
 
-	if expression.Type(e.language) != "call" {
+	if expression.Type(e.language) != nodeCall {
 		decorator.Name = e.text(expression)
 		e.visit(expression, sc)
 
@@ -82,15 +82,42 @@ func (e *extractor) definition(
 	}
 	symbol.Qualified = qualify(sc.qualified, symbol.Name)
 
+	symbol.Doc = e.docstring(e.field(node, "body"))
+
 	if symbol.Kind == model.Class {
 		symbol.Bases = e.bases(e.field(node, "superclasses"))
 	} else {
 		symbol.Async = node.ChildCount() > 0 &&
 			node.Child(0).Type(e.language) == "async"
+
+		if returns := e.field(node, "return_type"); returns != nil {
+			symbol.Returns = e.text(returns)
+		}
 	}
 
 	e.file.Symbols = append(e.file.Symbols, symbol)
 	e.children(node, scope{qualified: symbol.Qualified, kind: symbol.Kind})
+}
+
+// docstring is the plain string a body starts with, between its quotes.
+func (e *extractor) docstring(body *gotreesitter.Node) string {
+	if body == nil || body.NamedChildCount() == 0 {
+		return ""
+	}
+
+	text := body.NamedChild(0)
+	if text.Type(e.language) == "expression_statement" &&
+		text.NamedChildCount() > 0 {
+		text = text.NamedChild(0)
+	}
+
+	if text.Type(e.language) != "string" {
+		return ""
+	}
+
+	doc, _ := e.stringLiteral(text)
+
+	return doc
 }
 
 func (e *extractor) symbolKind(

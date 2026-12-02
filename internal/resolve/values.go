@@ -41,6 +41,10 @@ func (r *Resolver) constant(found entity, expr string, hops int) Value {
 		return notValue("%s", found.reason)
 	case kindModule, kindSymbol:
 		return notValue("%s is not a constant", expr)
+	case kindLocal:
+		return notValue(
+			"%s is a variable of a function, whose value is not known", expr,
+		)
 	}
 
 	definitions := found.unit.constants[found.name]

@@ -126,7 +126,7 @@ func (r *reader) text(obj object, key string, required bool) (string, field) {
 		return "", f
 	}
 
-	if f.node.Kind != yaml.ScalarNode || f.node.Tag != "!!str" {
+	if f.node.Kind != yaml.ScalarNode || f.node.Tag != yamlString {
 		r.addf(f.node, "%s must be a string", f.path)
 
 		return "", field{path: f.path, node: nil}

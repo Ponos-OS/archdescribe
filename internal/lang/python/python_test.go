@@ -480,3 +480,99 @@ func TestAbstractIsAnAbstractMethodOrAProtocolMethod(t *testing.T) {
 		)
 	}
 }
+
+func TestParseRemembersWhatACallIsAssignedTo(t *testing.T) {
+	source := `router = APIRouter(prefix="/orders")
+
+
+def make():
+    app = FastAPI()
+    other = wrap(Inner())
+    return app
+`
+
+	file := parse(t, source)
+
+	got := map[string]string{}
+	for _, call := range file.Calls {
+		got[call.Callee+"@"+call.In] = call.AssignedTo
+	}
+
+	want := map[string]string{
+		"APIRouter@":   "router",
+		"FastAPI@make": "app",
+		"wrap@make":    "other",
+		"Inner@make":   "",
+	}
+
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("assigned = %v, want %v", got, want)
+	}
+}
+
+func TestParseReadsLoopsOverAListOfNamesOnly(t *testing.T) {
+	source := `def build(app):
+    for router in (users, runs, nests.router):
+        app.include_router(router)
+    for item in compute():
+        pass
+    for other in [a, b]:
+        pass
+`
+
+	file := parse(t, source)
+
+	want := []model.Loop{
+		{
+			Variable: "router",
+			Items:    []string{"users", "runs", "nests.router"},
+			In:       "build",
+			Line:     2,
+			EndLine:  3,
+		},
+		{
+			Variable: "other",
+			Items:    []string{"a", "b"},
+			In:       "build",
+			Line:     6,
+			EndLine:  7,
+		},
+	}
+
+	if !reflect.DeepEqual(file.Loops, want) {
+		t.Errorf("loops = %+v, want %+v", file.Loops, want)
+	}
+}
+
+func TestParseReadsReturnTypesAndDocstrings(t *testing.T) {
+	source := `def make() -> FastAPI:
+    """Builds the app.
+
+    Longer text.
+    """
+    return FastAPI()
+
+
+class Orders:
+    'Orders live here.'
+
+    def plain(self):
+        pass
+`
+
+	file := parse(t, source)
+
+	if got := file.Symbols[0]; got.Returns != "FastAPI" ||
+		got.Doc != "Builds the app.\n\n    Longer text.\n    " {
+		t.Errorf("make = returns %q, doc %q", got.Returns, got.Doc)
+	}
+
+	if got := file.Symbols[1]; got.Doc != "Orders live here." ||
+		got.Returns != "" {
+		t.Errorf("Orders = returns %q, doc %q", got.Returns, got.Doc)
+	}
+
+	if got := file.Symbols[2]; got.Doc != "" {
+		t.Errorf("plain doc = %q, want none", got.Doc)
+	}
+}
