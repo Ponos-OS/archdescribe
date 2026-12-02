@@ -19,24 +19,40 @@ func TestBuildViewsListsTheCallerThenEachOperationInCallOrder(t *testing.T) {
 				Summary: "Place an order",
 			},
 		},
-		Operations: []model.Operation{
-			{
-				EntryPoint: "POST /orders",
-				Kind:       model.DBInsert,
-				Target:     "orders",
-				System:     "PostgreSQL",
-			},
+		Flows: []model.Flow{
 			{
 				EntryPoint: "GET /orders",
-				Kind:       model.DBRead,
-				Target:     "orders",
-				System:     "PostgreSQL",
+				Operations: []model.Operation{
+					{
+						Kind:   model.DBRead,
+						Target: "orders",
+						System: "PostgreSQL",
+					},
+				},
 			},
 			{
 				EntryPoint: "POST /orders",
-				Kind:       model.BrokerConsume,
-				Target:     "Refunds",
-				System:     "RabbitMQ",
+				Operations: []model.Operation{
+					{
+						Kind:   model.DBInsert,
+						Target: "orders",
+						System: "PostgreSQL",
+					},
+					{
+						Kind:   model.BrokerConsume,
+						Target: "Refunds",
+						System: "RabbitMQ",
+					},
+					{
+						Kind:   model.BrokerPublish,
+						Target: "Receipts",
+						System: "RabbitMQ",
+						Link: &model.EntryRef{
+							Service:    "mailer",
+							EntryPoint: "CONSUME Receipts",
+						},
+					},
+				},
 			},
 		},
 	}}}
@@ -51,6 +67,12 @@ func TestBuildViewsListsTheCallerThenEachOperationInCallOrder(t *testing.T) {
 			{From: "caller", To: "orders_api", Label: "POST /orders"},
 			{From: "orders_api", To: "postgresql", Label: "INSERT orders"},
 			{From: "rabbitmq", To: "orders_api", Label: "CONSUME Refunds"},
+			{
+				From:       "orders_api",
+				To:         "rabbitmq",
+				Label:      "PUBLISH Receipts",
+				NavigateTo: "mailer_consume_receipts",
+			},
 		},
 	}}
 	if len(got) != 1 || !slices.Equal(got[0].Steps, want[0].Steps) ||
@@ -67,6 +89,12 @@ func TestRenderViewsWritesTheLikeC4Syntax(t *testing.T) {
 			Title: `GET "orders"`,
 			Steps: []c4.Step{
 				{From: "caller", To: "orders_api", Label: "GET /orders"},
+				{
+					From:       "orders_api",
+					To:         "rabbitmq",
+					Label:      "PUBLISH Receipts",
+					NavigateTo: "mailer_consume_receipts",
+				},
 			},
 		},
 	}
@@ -79,6 +107,9 @@ views {
   dynamic view orders_api_get_orders {
     title "GET 'orders'"
     caller -> orders_api "GET /orders"
+    orders_api -> rabbitmq "PUBLISH Receipts" {
+      navigateTo mailer_consume_receipts
+    }
   }
 }
 `

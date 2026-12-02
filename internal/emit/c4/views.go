@@ -17,6 +17,8 @@ type Step struct {
 	From  string
 	To    string
 	Label string
+	// NavigateTo is the view of the flow the step leads into.
+	NavigateTo string
 }
 
 func buildViews(extracted model.Extracted) []View {
@@ -36,28 +38,43 @@ func buildView(service model.Service, ep model.EntryPoint) View {
 	entry := ep.Method + " " + ep.Path
 
 	view := View{
-		ID:          elementID(service.Name) + "_" + elementID(ep.ID),
+		ID:          viewID(service.Name, ep.ID),
 		Title:       entry,
 		Description: ep.Summary,
 		Steps:       []Step{{From: callerID, To: serviceID, Label: entry}},
 	}
 
-	for _, op := range service.Operations {
-		if op.EntryPoint != ep.ID {
+	for _, flow := range service.Flows {
+		if flow.EntryPoint != ep.ID {
 			continue
 		}
 
-		step := Step{
-			From:  serviceID,
-			To:    elementID(op.System),
-			Label: stepLabel(op),
+		for _, op := range withSystem(flow.Operations) {
+			view.Steps = append(view.Steps, buildStep(serviceID, op))
 		}
-		if op.Kind == model.BrokerConsume {
-			step.From, step.To = step.To, step.From
-		}
-
-		view.Steps = append(view.Steps, step)
 	}
 
 	return view
+}
+
+func buildStep(serviceID string, op model.Operation) Step {
+	step := Step{
+		From:  serviceID,
+		To:    elementID(op.System),
+		Label: stepLabel(op),
+	}
+
+	if op.Kind == model.BrokerConsume {
+		step.From, step.To = step.To, step.From
+	}
+
+	if op.Link != nil {
+		step.NavigateTo = viewID(op.Link.Service, op.Link.EntryPoint)
+	}
+
+	return step
+}
+
+func viewID(service, entryPoint string) string {
+	return elementID(service) + "_" + elementID(entryPoint)
 }

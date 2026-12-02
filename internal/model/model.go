@@ -76,6 +76,7 @@ type Service struct {
 	EntryPoints         []EntryPoint `json:"entryPoints"`
 	Operations          []Operation  `json:"operations"`
 	Unresolved          []Unresolved `json:"unresolved"`
+	Flows               []Flow       `json:"flows"`
 	Comments            []Comment    `json:"comments"`
 	Files               []SourceFile `json:"files"`
 }
@@ -107,8 +108,39 @@ type Operation struct {
 	// is in, in the file of Location. Covers is the code it is about: a whole
 	// function (a wrapper, whose Target may hold {parameter}s that each call
 	// fills in), or the lines of a statement.
-	In       string   `json:"in,omitempty"`
-	Covers   Span     `json:"covers"`
+	In     string `json:"in,omitempty"`
+	Covers Span   `json:"covers"`
+	// When is the condition of the branch the operation runs in, from the
+	// code or a when comment, nested branches joined by " and ".
+	When string `json:"when,omitempty"`
+	// Link is the flow this operation continues in, set when the flows are
+	// linked.
+	Link     *EntryRef `json:"link,omitempty"`
+	Location Location  `json:"location"`
+}
+
+// EntryRef names the entry point of a service.
+type EntryRef struct {
+	Service    string `json:"service"`
+	EntryPoint string `json:"entryPoint"`
+}
+
+// Flow is what happens when one entry point is called: the project functions
+// the walk entered and the operations it met, in execution order, with the
+// arguments of each call bound.
+type Flow struct {
+	EntryPoint string       `json:"entryPoint"`
+	Calls      []FlowCall   `json:"calls"`
+	Operations []Operation  `json:"operations"`
+	Unresolved []Unresolved `json:"unresolved"`
+}
+
+// FlowCall is a call the walk entered. Depth is 1 for a call made by the
+// handler of the entry point.
+type FlowCall struct {
+	Callee   string   `json:"callee"`
+	Target   string   `json:"target"`
+	Depth    int      `json:"depth"`
 	Location Location `json:"location"`
 }
 

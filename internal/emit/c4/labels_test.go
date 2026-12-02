@@ -15,16 +15,17 @@ func TestEveryOperationKindHasAVerb(t *testing.T) {
 	}
 }
 
-func TestStepLabelMarksDeclaredOperations(t *testing.T) {
+func TestStepLabelPutsTheConditionBeforeTheVerb(t *testing.T) {
 	op := model.Operation{
 		Kind:   model.HTTPCall,
 		Target: "https://api.stripe.com/v1/charges",
-		Origin: model.Declared,
+		When:   "payment is card",
 	}
 
 	got := c4.StepLabel(op)
 
-	if want := "CALL https://api.stripe.com/v1/charges (declared)"; got != want {
+	want := "[payment is card] CALL https://api.stripe.com/v1/charges"
+	if got != want {
 		t.Errorf("label = %q, want %q", got, want)
 	}
 }

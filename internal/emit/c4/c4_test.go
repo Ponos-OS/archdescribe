@@ -86,19 +86,15 @@ func TestWriteMatchesTheGoldenProject(t *testing.T) {
 
 func TestWriteRefusesTwoNamesThatGetTheSameElementID(t *testing.T) {
 	extracted := model.Extracted{Services: []model.Service{{
-		Name: "orders-api",
-		Operations: []model.Operation{
-			{
-				EntryPoint: "POST /orders",
-				Kind:       model.DBInsert,
-				System:     "order-db",
+		Name:        "orders-api",
+		EntryPoints: []model.EntryPoint{{ID: "POST /orders"}},
+		Flows: []model.Flow{{
+			EntryPoint: "POST /orders",
+			Operations: []model.Operation{
+				{Kind: model.DBInsert, System: "order-db"},
+				{Kind: model.DBInsert, System: "Order DB"},
 			},
-			{
-				EntryPoint: "POST /orders",
-				Kind:       model.DBInsert,
-				System:     "Order DB",
-			},
-		},
+		}},
 	}}}
 	writer, _ := c4.Emitter{}.Prepare(map[string]any{"project": "shop"})
 
@@ -112,19 +108,15 @@ func TestWriteRefusesTwoNamesThatGetTheSameElementID(t *testing.T) {
 
 func TestWriteMergesSystemsThatDifferOnlyInCase(t *testing.T) {
 	extracted := model.Extracted{Services: []model.Service{{
-		Name: "orders-api",
-		Operations: []model.Operation{
-			{
-				EntryPoint: "GET /orders",
-				Kind:       model.DBRead,
-				System:     "PostgreSQL",
+		Name:        "orders-api",
+		EntryPoints: []model.EntryPoint{{ID: "GET /orders"}},
+		Flows: []model.Flow{{
+			EntryPoint: "GET /orders",
+			Operations: []model.Operation{
+				{Kind: model.DBRead, System: "PostgreSQL"},
+				{Kind: model.DBRead, System: " postgresql "},
 			},
-			{
-				EntryPoint: "GET /orders",
-				Kind:       model.DBRead,
-				System:     " postgresql ",
-			},
-		},
+		}},
 	}}}
 
 	dir := writeProject(t, extracted)
@@ -141,11 +133,15 @@ func TestWriteMergesSystemsThatDifferOnlyInCase(t *testing.T) {
 
 func TestWriteLeavesOutOperationsOfASystemThatIsNotKnown(t *testing.T) {
 	extracted := model.Extracted{Services: []model.Service{{
-		Name: "orders-api",
-		Operations: []model.Operation{
-			{Kind: model.HTTPCall, Target: "GET /runs", System: ""},
-			{Kind: model.DBRead, Target: "orders", System: "PostgreSQL"},
-		},
+		Name:        "orders-api",
+		EntryPoints: []model.EntryPoint{{ID: "GET /orders"}},
+		Flows: []model.Flow{{
+			EntryPoint: "GET /orders",
+			Operations: []model.Operation{
+				{Kind: model.HTTPCall, Target: "GET /runs", System: ""},
+				{Kind: model.DBRead, Target: "orders", System: "PostgreSQL"},
+			},
+		}},
 	}}}
 
 	dir := writeProject(t, extracted)

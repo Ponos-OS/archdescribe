@@ -193,6 +193,24 @@ linters:
             - github.com/kasir-barati/archdescribe/internal/comments
             - github.com/kasir-barati/archdescribe/internal/lang/python
             - github.com/kasir-barati/archdescribe/internal/model
+        flow:
+          list-mode: original
+          files: ["**/internal/flow/*.go", "!$test"]
+          allow:
+            - $gostd
+            - github.com/kasir-barati/archdescribe/internal/model
+            - github.com/kasir-barati/archdescribe/internal/resolve
+        flow-test:
+          list-mode: original
+          files: ["**/internal/flow/*_test.go"]
+          allow:
+            - $gostd
+            - go.uber.org/goleak
+            - github.com/kasir-barati/archdescribe/internal/comments
+            - github.com/kasir-barati/archdescribe/internal/flow
+            - github.com/kasir-barati/archdescribe/internal/lang/python
+            - github.com/kasir-barati/archdescribe/internal/model
+            - github.com/kasir-barati/archdescribe/internal/resolve
         resolve:
           list-mode: original
           files: ["**/internal/resolve/**", "!$test"]
@@ -217,8 +235,10 @@ linters:
             - github.com/kasir-barati/archdescribe/internal/comments
             - github.com/kasir-barati/archdescribe/internal/config
             - github.com/kasir-barati/archdescribe/internal/emit
+            - github.com/kasir-barati/archdescribe/internal/flow
             - github.com/kasir-barati/archdescribe/internal/lang
             - github.com/kasir-barati/archdescribe/internal/model
+            - github.com/kasir-barati/archdescribe/internal/resolve
             - github.com/kasir-barati/archdescribe/internal/walk
         root-test:
           list-mode: original

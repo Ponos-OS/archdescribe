@@ -21,54 +21,71 @@
       "location": { "file": "src/routes.py", "line": 48 }
     }
   ],
-  "operations": [
+  "operations": [],
+  "unresolved": [],
+  "flows": [
     {
       "entryPoint": "POST /orders",
-      "kind": "db.insert",
-      "target": "orders",
-      "system": "PostgreSQL",
-      "origin": "detected",
-      "location": { "file": "src/routes.py", "line": 27 }
-    },
-    {
-      "entryPoint": "POST /orders",
-      "kind": "broker.publish",
-      "target": "OrderPlaced",
-      "system": "RabbitMQ",
-      "payload": "OrderPlacedMessage",
-      "origin": "detected",
-      "location": { "file": "src/routes.py", "line": 31 }
-    },
-    {
-      "entryPoint": "POST /orders",
-      "kind": "http.call",
-      "target": "https://api.stripe.com/v1/charges",
-      "system": "api.stripe.com",
-      "origin": "declared",
-      "location": { "file": "src/routes.py", "line": 24 }
+      "calls": [],
+      "operations": [
+        {
+          "entryPoint": "POST /orders",
+          "kind": "db.insert",
+          "target": "orders",
+          "system": "PostgreSQL",
+          "origin": "declared",
+          "location": { "file": "src/routes.py", "line": 27 }
+        },
+        {
+          "entryPoint": "POST /orders",
+          "kind": "broker.publish",
+          "target": "OrderPlaced",
+          "system": "RabbitMQ",
+          "payload": "OrderPlacedMessage",
+          "origin": "declared",
+          "link": { "service": "billing", "entryPoint": "CONSUME OrderPlaced" },
+          "location": { "file": "src/routes.py", "line": 31 }
+        },
+        {
+          "entryPoint": "POST /orders",
+          "kind": "http.call",
+          "target": "https://api.stripe.com/v1/charges",
+          "system": "api.stripe.com",
+          "origin": "declared",
+          "when": "payment is card",
+          "location": { "file": "src/routes.py", "line": 24 }
+        }
+      ],
+      "unresolved": []
     },
     {
       "entryPoint": "GET /orders/{order_id}",
-      "kind": "cache.read",
-      "target": "order:{order_id}",
-      "system": "Redis",
-      "origin": "detected",
-      "location": { "file": "src/routes.py", "line": 52 }
-    },
-    {
-      "entryPoint": "GET /orders/{order_id}",
-      "kind": "db.read",
-      "target": "orders",
-      "system": "postgresql",
-      "origin": "detected",
-      "location": { "file": "src/routes.py", "line": 55 }
-    }
-  ],
-  "unresolved": [
-    {
-      "entryPoint": "GET /orders/{order_id}",
-      "reason": "the receiver of audit.record is not a known type",
-      "location": { "file": "src/routes.py", "line": 58 }
+      "calls": [],
+      "operations": [
+        {
+          "entryPoint": "GET /orders/{order_id}",
+          "kind": "cache.read",
+          "target": "order:{order_id}",
+          "system": "Redis",
+          "origin": "declared",
+          "location": { "file": "src/routes.py", "line": 52 }
+        },
+        {
+          "entryPoint": "GET /orders/{order_id}",
+          "kind": "db.read",
+          "target": "orders",
+          "system": "postgresql",
+          "origin": "declared",
+          "location": { "file": "src/routes.py", "line": 55 }
+        }
+      ],
+      "unresolved": [
+        {
+          "entryPoint": "GET /orders/{order_id}",
+          "reason": "the receiver of audit.record is not a known type",
+          "location": { "file": "src/routes.py", "line": 58 }
+        }
+      ]
     }
   ],
   "comments": []

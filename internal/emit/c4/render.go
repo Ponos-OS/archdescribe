@@ -67,11 +67,17 @@ func renderView(out *strings.Builder, view View) {
 	for _, step := range view.Steps {
 		fmt.Fprintf(
 			out,
-			"    %s -> %s %s\n",
+			"    %s -> %s %s",
 			step.From,
 			step.To,
 			quote(step.Label),
 		)
+
+		if step.NavigateTo != "" {
+			fmt.Fprintf(out, " {\n      navigateTo %s\n    }", step.NavigateTo)
+		}
+
+		out.WriteString("\n")
 	}
 
 	out.WriteString("  }\n")

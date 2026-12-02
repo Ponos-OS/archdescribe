@@ -4,12 +4,13 @@ Reads a repository, discovers what happens when each entry point is called (`POS
 
 Two stages: `extract` writes language-neutral JSON files (the extracted files), `generate` reads them and writes every configured output. The first format is `c4`, a [LikeC4](https://likec4.dev) project.
 
-| Command    | What it does                                                                   |
-| ---------- | ------------------------------------------------------------------------------ |
-| `extract`  | Source files to the extracted files                                            |
-| `generate` | Extracted files to every configured output; `--format c4` writes only that one |
-| `check`    | Reports what is wrong with the `archdescribe` comments; exits non-zero         |
-| `version`  | Prints the tool version and the supported formats                              |
+| Command    | What it does                                                                      |
+| ---------- | --------------------------------------------------------------------------------- |
+| `extract`  | Source files to the extracted files                                               |
+| `generate` | Extracted files to every configured output; `--format c4` writes only that one    |
+| `check`    | Reports what is wrong with the `archdescribe` comments; exits non-zero            |
+| `explain`  | Prints the flow of one entry point: calls entered, operations, what is unresolved |
+| `version`  | Prints the tool version and the supported formats                                 |
 
 Every command reads `archdescribe.yaml` (`--config` names another file) and rejects an invalid one, reporting every problem with its line.
 
@@ -131,4 +132,16 @@ async def handle(self, request: ResearchRequest) -> None: ...
 - **Extract.** `extract` writes each valid tag as a comment of the service file, each `does` as an operation (`origin: declared`, with the function it is in and the code it covers) and each `entry` as an entry point. A comment that is wrong is reported on stderr with its file and line and left out; the run goes on.
 - **`check`.** Reads the files as `extract` does, writes nothing, and exits non-zero when a comment is wrong: an unknown tag, kind or attribute, a `does` without `via` or with two kinds, a repeated or empty attribute, an `entry` that is not above a function or has no start (or an `http` that is not `METHOD /path`), a tag that is never closed, closes nothing or closes in another function, a tag with no code to cover, a `{name}` that is not a parameter.
 
-Not built yet: the walk from an entry point through the calls (flows), what `check` says about names without a partner and about calls into packages that have no comment, and the `generate` of steps from operations.
+Not built yet: what `check` says about names without a partner and about calls into packages that have no comment.
+
+## Flows
+
+`extract` walks, for each entry point, the calls from its handler and writes the result as a flow of the service file:
+
+- **The walk.** Every call that resolves to a function of the project is entered, in source order, through imports, base classes (an abstract method reaches its implementations) and protocols. A function already on the path is not entered again, and the walk stops 12 calls deep, saying so as unresolved. A function that leads to no operation is listed once.
+- **Operations.** A `does` inside a function adds an operation where it is; a `does` on a function adds one at every call to it. `{name}` in its target is the parameter `name`: it gets the literal, constant or f-string the caller passed (through as many callers as it takes), and a value that is computed or comes from configuration stays as `{name}` and is listed as unresolved with the reason. A call on a line a `does` or `ignore` covers is not entered, and a function with an `ignore` is not entered.
+- **Branches.** An operation in an `if`, `elif` or `else` carries the condition as written, or the title of a `when` comment right above that arm; nested arms are joined with "and".
+- **Unresolved.** A call that cannot be bound is listed once per callee and reason, except calls into what the file imports from outside the project.
+- **Links.** `generate` ties a `broker.publish` of a queue to the entry point `message="queue"`, and an `http.call` to the entry point `METHOD /path` of the service named in `via`. The `c4` format draws the link as `navigateTo` the other view.
+
+`archdescribe explain "POST /orders"` prints the calls entered with their depth and place, each operation with where its comment is and where it leads, and what is unresolved. Calling a class does not enter its constructor.

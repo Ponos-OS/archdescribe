@@ -17,6 +17,7 @@ type SourceFile struct {
 	Calls        []Call        `json:"calls"`
 	Constants    []Constant    `json:"constants"`
 	Attributes   []Attribute   `json:"attributes"`
+	Branches     []Branch      `json:"branches"`
 	Comments     []RawComment  `json:"comments"`
 	SyntaxErrors []SyntaxError `json:"syntaxErrors"`
 }
@@ -57,6 +58,15 @@ type Attribute struct {
 	Annotation string `json:"annotation,omitempty"`
 	Value      string `json:"value,omitempty"`
 	Line       int    `json:"line"`
+}
+
+// Branch is one arm of an if statement: the code on lines Line to EndLine of
+// the symbol In runs only when Condition holds ("else" for the last arm).
+type Branch struct {
+	In        string `json:"in,omitempty"`
+	Line      int    `json:"line"`
+	EndLine   int    `json:"endLine"`
+	Condition string `json:"condition"`
 }
 
 // Decorator is the expression applied above a symbol, such as

@@ -25,8 +25,8 @@ func stepLabel(op model.Operation) string {
 	}
 
 	label := verb + " " + op.Target
-	if op.Origin == model.Declared {
-		label += " (declared)"
+	if op.When != "" {
+		label = "[" + op.When + "] " + label
 	}
 
 	return label

@@ -367,6 +367,87 @@ func assertDeclared(t *testing.T, service model.Service) {
 	}
 }
 
+func TestExtractWritesTheFlowOfEachEntryPointWithItsArgumentsBound(
+	t *testing.T,
+) {
+	dir := project(t)
+
+	if err := os.WriteFile(
+		filepath.Join(dir, "orders-api", "api.py"), []byte(commented), 0o600,
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := tool().Extract(
+		t.Context(), filepath.Join(dir, "archdescribe.yaml"),
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	extracted, err := model.Read(
+		filepath.Join(dir, "extracted"), archdescribe.Version,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got := map[string][]string{}
+
+	for _, flow := range extracted.Services[0].Flows {
+		for _, operation := range flow.Operations {
+			got[flow.EntryPoint] = append(
+				got[flow.EntryPoint],
+				string(operation.Kind)+" "+operation.Target,
+			)
+		}
+	}
+
+	want := map[string][]string{
+		"GET /profile":             {"cache.read userinfo:a"},
+		"CONSUME ResearchRequests": {"db.insert runs"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("flows = %v, want %v", got, want)
+	}
+}
+
+func TestExplainPrintsTheOperationsOfAnEntryPointAndFailsForAnUnknownOne(
+	t *testing.T,
+) {
+	dir := project(t)
+	path := filepath.Join(dir, "archdescribe.yaml")
+
+	if err := os.WriteFile(
+		filepath.Join(dir, "orders-api", "api.py"), []byte(commented), 0o600,
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := tool().Extract(t.Context(), path); err != nil {
+		t.Fatal(err)
+	}
+
+	var out strings.Builder
+	if err := tool().Explain(path, "GET /profile", &out); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, want := range []string{
+		"orders-api: GET /profile",
+		"cache.get",
+		"1. cache.read userinfo:a via Redis",
+	} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("output lacks %q:\n%s", want, out.String())
+		}
+	}
+
+	err := tool().Explain(path, "GET /nowhere", &out)
+	if err == nil || !strings.Contains(err.Error(), `"GET /nowhere"`) {
+		t.Errorf("error = %v, want one naming the entry point", err)
+	}
+}
+
 func TestCheckReportsWhatIsWrongWithTheCommentsAndExtractDoesNotFail(
 	t *testing.T,
 ) {

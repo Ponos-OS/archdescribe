@@ -10,26 +10,57 @@
       "path": "/invoices",
       "handler": "billing.routes.create_invoice",
       "location": { "file": "src/routes.py", "line": 12 }
-    }
-  ],
-  "operations": [
-    {
-      "entryPoint": "POST /invoices",
-      "kind": "broker.consume",
-      "target": "OrderPlaced",
-      "system": "RabbitMQ",
-      "origin": "detected",
-      "location": { "file": "src/routes.py", "line": 15 }
     },
     {
-      "entryPoint": "POST /invoices",
-      "kind": "db.update",
-      "target": "invoices",
-      "system": "PostgreSQL",
-      "origin": "detected",
-      "location": { "file": "src/routes.py", "line": 19 }
+      "id": "CONSUME OrderPlaced",
+      "kind": "message",
+      "method": "CONSUME",
+      "path": "OrderPlaced",
+      "handler": "billing.consumers.on_order_placed",
+      "location": { "file": "src/consumers.py", "line": 8 }
     }
   ],
+  "operations": [],
   "unresolved": [],
+  "flows": [
+    {
+      "entryPoint": "POST /invoices",
+      "calls": [],
+      "operations": [
+        {
+          "entryPoint": "POST /invoices",
+          "kind": "broker.consume",
+          "target": "OrderPlaced",
+          "system": "RabbitMQ",
+          "origin": "declared",
+          "location": { "file": "src/routes.py", "line": 15 }
+        },
+        {
+          "entryPoint": "POST /invoices",
+          "kind": "db.update",
+          "target": "invoices",
+          "system": "PostgreSQL",
+          "origin": "declared",
+          "location": { "file": "src/routes.py", "line": 19 }
+        }
+      ],
+      "unresolved": []
+    },
+    {
+      "entryPoint": "CONSUME OrderPlaced",
+      "calls": [],
+      "operations": [
+        {
+          "entryPoint": "CONSUME OrderPlaced",
+          "kind": "db.update",
+          "target": "invoices",
+          "system": "PostgreSQL",
+          "origin": "declared",
+          "location": { "file": "src/consumers.py", "line": 10 }
+        }
+      ],
+      "unresolved": []
+    }
+  ],
   "comments": []
 }

@@ -56,6 +56,7 @@ func newRootCommand(tool archdescribe.Tool) *cobra.Command {
 		newExtractCommand(tool, configPath),
 		newGenerateCommand(tool, configPath),
 		newCheckCommand(tool, configPath),
+		newExplainCommand(tool, configPath),
 		newVersionCommand(tool),
 	)
 

@@ -1,0 +1,215 @@
+package flow
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/kasir-barati/archdescribe/internal/model"
+	"github.com/kasir-barati/archdescribe/internal/resolve"
+)
+
+// values are what the parameters of the function being walked stand for, and
+// why the ones that stand for nothing known do not.
+type values struct {
+	text map[string]string
+	why  map[string]string
+	// at is the call that gave them.
+	at model.Location
+}
+
+func noValues() values {
+	return values{text: map[string]string{}, why: map[string]string{}}
+}
+
+type walker struct {
+	*builder
+	flow      model.Flow
+	onPath    map[resolve.Target]bool
+	reported  map[string]bool
+	cuts      int
+	truncated bool
+}
+
+func (b *builder) walk(entry model.EntryPoint) model.Flow {
+	w := &walker{
+		builder: b,
+		flow: model.Flow{
+			EntryPoint: entry.ID,
+			Calls:      []model.FlowCall{},
+			Operations: []model.Operation{},
+			Unresolved: []model.Unresolved{},
+		},
+		onPath:   map[resolve.Target]bool{},
+		reported: map[string]bool{},
+	}
+
+	handler := resolve.Target{File: entry.Location.File, Symbol: entry.Handler}
+	w.enter(handler, noValues(), nil, 0)
+
+	return w.flow
+}
+
+// enter walks the body of a function, or, for a function that a comment
+// declares as a whole, adds what the comment says.
+func (w *walker) enter(
+	target resolve.Target,
+	scope values,
+	when []string,
+	depth int,
+) {
+	if operations, wrapper := w.wrappers[target]; wrapper {
+		for _, operation := range operations {
+			w.place(operation, target, scope, when)
+		}
+
+		return
+	}
+
+	if w.ignored[target] {
+		return
+	}
+
+	w.onPath[target] = true
+	defer delete(w.onPath, target)
+
+	for _, e := range w.events[target] {
+		if w.truncated {
+			return
+		}
+
+		here := append(slices.Clone(when), w.conditions(target, e.line)...)
+
+		if e.operation != nil {
+			w.place(*e.operation, target, scope, here)
+
+			continue
+		}
+
+		w.call(target, *e.call, scope, here, depth)
+	}
+}
+
+func (w *walker) call(
+	from resolve.Target,
+	call model.Call,
+	scope values,
+	when []string,
+	depth int,
+) {
+	resolution := w.resolver.Call(from.File, call)
+	if !resolution.Resolved() {
+		w.unresolved(from.File, call, resolution.Reason)
+
+		return
+	}
+
+	for _, target := range resolution.Targets {
+		w.descend(from, call, target, scope, when, depth)
+	}
+}
+
+func (w *walker) descend(
+	from resolve.Target,
+	call model.Call,
+	target resolve.Target,
+	scope values,
+	when []string,
+	depth int,
+) {
+	if w.onPath[target] {
+		w.cuts++
+
+		return
+	}
+
+	if w.dry[target] {
+		return
+	}
+
+	at := model.Location{File: from.File, Line: call.Line}
+
+	if depth+1 > w.depth {
+		w.cuts++
+		w.report(call.Callee, fmt.Sprintf(
+			"the walk stopped before %s: it is more than %d calls deep",
+			call.Callee, w.depth,
+		), at)
+
+		return
+	}
+
+	w.flow.Calls = append(w.flow.Calls, model.FlowCall{
+		Callee:   call.Callee,
+		Target:   target.File + ":" + target.Symbol,
+		Depth:    depth + 1,
+		Location: at,
+	})
+
+	operations, cuts := len(w.flow.Operations), w.cuts
+	w.enter(target, w.bind(from, call, target, scope), when, depth+1)
+
+	if len(w.flow.Operations) == operations && w.cuts == cuts {
+		w.dry[target] = true
+	}
+}
+
+func (w *walker) unresolved(file string, call model.Call, reason string) {
+	head, _, _ := strings.Cut(call.Callee, ".")
+	if w.resolver.Reference(file, call.In, head).Kind == resolve.External {
+		return
+	}
+
+	w.report(call.Callee, reason, model.Location{File: file, Line: call.Line})
+}
+
+func (w *walker) report(callee, reason string, at model.Location) {
+	key := callee + "\x00" + reason
+	if w.reported[key] {
+		return
+	}
+
+	w.reported[key] = true
+	w.flow.Unresolved = append(w.flow.Unresolved, model.Unresolved{
+		EntryPoint: w.flow.EntryPoint,
+		Reason:     reason,
+		Location:   at,
+	})
+}
+
+// place adds an operation as it is at this point of the walk: its {parameter}s
+// are replaced by what the caller gave.
+func (w *walker) place(
+	operation model.Operation,
+	function resolve.Target,
+	scope values,
+	when []string,
+) {
+	if len(w.flow.Operations) >= maxOperations {
+		w.truncated = true
+		w.report("", fmt.Sprintf(
+			"the walk stopped after %d operations", maxOperations,
+		), operation.Location)
+
+		return
+	}
+
+	parameters := w.resolver.Parameters(function)
+	target, missing := fill(operation.Target, parameters, scope)
+
+	for _, name := range missing {
+		reason := scope.why[name]
+		if reason == "" {
+			reason = "it is not given by the caller"
+		}
+
+		w.report(operation.Target, fmt.Sprintf(
+			"the value of {%s} is not known: %s", name, reason,
+		), scope.at)
+	}
+
+	operation.EntryPoint = w.flow.EntryPoint
+	operation.Target = target
+	operation.When = join(when)
+	w.flow.Operations = append(w.flow.Operations, operation)
+}

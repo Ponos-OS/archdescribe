@@ -110,14 +110,27 @@ func buildGraph(extracted model.Extracted) (*graph, error) {
 			return nil, err
 		}
 
-		for _, op := range withSystem(service.Operations) {
-			if err := add(systemKind(op.Kind), op.System); err != nil {
-				return nil, err
-			}
+		if err := addSystems(add, service); err != nil {
+			return nil, err
 		}
 	}
 
 	return g, nil
+}
+
+func addSystems(
+	add func(kind, name string) error,
+	service model.Service,
+) error {
+	for _, flow := range service.Flows {
+		for _, op := range withSystem(flow.Operations) {
+			if err := add(systemKind(op.Kind), op.System); err != nil {
+				return err
+			}
+		}
+	}
+
+	return nil
 }
 
 func (g *graph) sorted() []element {

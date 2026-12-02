@@ -11,12 +11,23 @@ import (
 
 	"github.com/kasir-barati/archdescribe/internal/comments"
 	"github.com/kasir-barati/archdescribe/internal/config"
+	"github.com/kasir-barati/archdescribe/internal/flow"
 	"github.com/kasir-barati/archdescribe/internal/lang"
 	"github.com/kasir-barati/archdescribe/internal/model"
+	"github.com/kasir-barati/archdescribe/internal/resolve"
 	"github.com/kasir-barati/archdescribe/internal/walk"
 )
 
-var errNoParser = errors.New("no parser is registered for the language")
+var (
+	errNoParser      = errors.New("no parser is registered for the language")
+	errNoConventions = errors.New("the language cannot resolve calls")
+)
+
+// language is a parser that also tells the resolver what its names mean.
+type language interface {
+	lang.Parser
+	resolve.Conventions
+}
 
 // SyntaxProblem is a syntax error found in a source file. The file is still
 // extracted, as far as it could be read.
@@ -50,6 +61,7 @@ type analysis struct {
 	entryPoints []model.EntryPoint
 	operations  []model.Operation
 	comments    []model.Comment
+	flows       []model.Flow
 }
 
 // Extract reads the source of every service and writes the extracted files:
@@ -109,9 +121,9 @@ func (t Tool) eachService(
 			return Report{}, fmt.Errorf("%w %q", errNoParser, service.Language)
 		}
 
-		files, err := readService(ctx, cfg, service, parser, &report)
+		found, err := t.analyze(ctx, cfg, service, parser, &report)
 		if err == nil {
-			err = use(service, declare(service, files, &report))
+			err = use(service, found)
 		}
 
 		if err != nil {
@@ -120,6 +132,39 @@ func (t Tool) eachService(
 	}
 
 	return report, nil
+}
+
+func (Tool) analyze(
+	ctx context.Context,
+	cfg config.Config,
+	service config.Service,
+	parser lang.Parser,
+	report *Report,
+) (analysis, error) {
+	conventions, ok := parser.(language)
+	if !ok {
+		return analysis{}, fmt.Errorf(
+			"%w %q",
+			errNoConventions,
+			service.Language,
+		)
+	}
+
+	files, err := readService(ctx, cfg, service, parser, report)
+	if err != nil {
+		return analysis{}, err
+	}
+
+	found := declare(service, files, report)
+	found.flows = flow.Build(flow.Input{
+		Files:       files,
+		Operations:  found.operations,
+		Comments:    found.comments,
+		EntryPoints: found.entryPoints,
+		Resolver:    resolve.New(files, cfg.ResolveDepth, conventions),
+	})
+
+	return found, nil
 }
 
 // declare reads the comments of the files of a service.
@@ -220,6 +265,7 @@ func writeService(
 	head.EntryPoints = append(head.EntryPoints, found.entryPoints...)
 	head.Operations = append(head.Operations, found.operations...)
 	head.Comments = append(head.Comments, found.comments...)
+	head.Flows = append(head.Flows, found.flows...)
 
 	output, err := writer.Service(head)
 	if err != nil {
@@ -256,6 +302,7 @@ func emptyService(service config.Service) model.Service {
 		EntryPoints: []model.EntryPoint{},
 		Operations:  []model.Operation{},
 		Unresolved:  []model.Unresolved{},
+		Flows:       []model.Flow{},
 		Comments:    []model.Comment{},
 	}
 }

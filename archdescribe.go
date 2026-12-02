@@ -8,6 +8,7 @@ import (
 
 	"github.com/kasir-barati/archdescribe/internal/config"
 	"github.com/kasir-barati/archdescribe/internal/emit"
+	"github.com/kasir-barati/archdescribe/internal/flow"
 	"github.com/kasir-barati/archdescribe/internal/lang"
 	"github.com/kasir-barati/archdescribe/internal/model"
 )
@@ -66,6 +67,8 @@ func (t Tool) Generate(configPath, format string) error {
 	if err != nil {
 		return err
 	}
+
+	flow.Link(extracted.Services)
 
 	written := 0
 

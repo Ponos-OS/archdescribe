@@ -7,8 +7,10 @@ views {
     description "Place an order"
     caller -> orders_api "POST /orders"
     orders_api -> postgresql "INSERT orders"
-    orders_api -> rabbitmq "PUBLISH OrderPlaced"
-    orders_api -> api_stripe_com "CALL https://api.stripe.com/v1/charges (declared)"
+    orders_api -> rabbitmq "PUBLISH OrderPlaced" {
+      navigateTo billing_consume_orderplaced
+    }
+    orders_api -> api_stripe_com "[payment is card] CALL https://api.stripe.com/v1/charges"
   }
 
   dynamic view orders_api_get_orders_order_id {
@@ -22,6 +24,12 @@ views {
     title "POST /invoices"
     caller -> billing "POST /invoices"
     rabbitmq -> billing "CONSUME OrderPlaced"
+    billing -> postgresql "UPDATE invoices"
+  }
+
+  dynamic view billing_consume_orderplaced {
+    title "CONSUME OrderPlaced"
+    caller -> billing "CONSUME OrderPlaced"
     billing -> postgresql "UPDATE invoices"
   }
 }

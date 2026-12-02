@@ -42,6 +42,7 @@ func newExtractor(
 			Calls:        []model.Call{},
 			Constants:    []model.Constant{},
 			Attributes:   []model.Attribute{},
+			Branches:     []model.Branch{},
 			Comments:     []model.RawComment{},
 			SyntaxErrors: []model.SyntaxError{},
 		},
@@ -87,6 +88,9 @@ func (e *extractor) visit(node *gotreesitter.Node, sc scope) {
 		e.call(node, sc)
 	case "assignment":
 		e.assignment(node, sc)
+	case "if_statement":
+		e.branches(node, sc)
+		e.children(node, sc)
 	case "as_pattern":
 		e.aliased(node, sc)
 	case nodeComment:
