@@ -11,6 +11,9 @@ import (
 	"github.com/kasir-barati/archdescribe"
 	"github.com/kasir-barati/archdescribe/internal/emit"
 	"github.com/kasir-barati/archdescribe/internal/emit/c4"
+	"github.com/kasir-barati/archdescribe/internal/lang"
+	"github.com/kasir-barati/archdescribe/internal/lang/python"
+	"github.com/kasir-barati/archdescribe/internal/model"
 )
 
 func TestMain(m *testing.M) {
@@ -37,8 +40,8 @@ outputs:
 
 func tool() archdescribe.Tool {
 	return archdescribe.Tool{
-		Emitters:  emit.NewRegistry(c4.Emitter{}),
-		Languages: []string{"python"},
+		Emitters: emit.NewRegistry(c4.Emitter{}),
+		Parsers:  lang.NewRegistry(python.New()),
 	}
 }
 
@@ -144,12 +147,11 @@ func TestExtractAndCheckValidateTheConfigurationFirst(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for name, run := range map[string]func(string) error{
-		"extract": tool().Extract,
-		"check":   tool().Check,
-	} {
-		err := run(filepath.Join(dir, "archdescribe.yaml"))
+	configPath := filepath.Join(dir, "archdescribe.yaml")
+	_, extractErr := tool().Extract(t.Context(), configPath)
+	checkErr := tool().Check(configPath)
 
+	for name, err := range map[string]error{"extract": extractErr, "check": checkErr} {
 		if err == nil ||
 			!strings.Contains(
 				err.Error(),
@@ -157,5 +159,79 @@ func TestExtractAndCheckValidateTheConfigurationFirst(t *testing.T) {
 			) {
 			t.Errorf("%s: error = %v", name, err)
 		}
+	}
+}
+
+func extractedProject(t *testing.T) (string, archdescribe.Report) {
+	t.Helper()
+
+	dir := project(t)
+	sources := map[string]string{
+		"orders-api/routes.py":  "from fastapi import APIRouter\n\nrouter = APIRouter()\n\n\n@router.post(\"/orders\")\ndef create_order():\n    return {}\n",
+		"orders-api/broken.py":  "def broken(:\n    pass\n",
+		"orders-api/notes.txt":  "not python",
+		"orders-api/.gitignore": "ignored.py\n",
+		"orders-api/ignored.py": "x = 1\n",
+	}
+
+	for name, content := range sources {
+		if err := os.WriteFile(
+			filepath.Join(dir, name),
+			[]byte(content),
+			0o600,
+		); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	report, err := tool().Extract(t.Context(), filepath.Join(dir, "archdescribe.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return dir, report
+}
+
+func TestExtractReportsSyntaxErrorsAndReadsTheOtherFiles(t *testing.T) {
+	_, report := extractedProject(t)
+
+	if report.Files != 2 {
+		t.Errorf("read %d files, want routes.py and broken.py", report.Files)
+	}
+
+	want := archdescribe.SyntaxProblem{
+		Service: "orders-api",
+		File:    "broken.py",
+		Line:    1,
+		Message: "missing )",
+	}
+	if len(report.SyntaxErrors) == 0 || report.SyntaxErrors[0] != want {
+		t.Errorf(
+			"syntax errors = %+v, want first %+v",
+			report.SyntaxErrors,
+			want,
+		)
+	}
+}
+
+func TestExtractWritesTheFilesOfEveryServiceSortedByPath(t *testing.T) {
+	dir, _ := extractedProject(t)
+
+	extracted, err := model.Read(
+		filepath.Join(dir, "extracted"),
+		archdescribe.Version,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	files := extracted.Services[0].Files
+	if len(files) != 2 || files[0].Path != "broken.py" ||
+		files[1].Path != "routes.py" {
+		t.Fatalf("files = %+v, want broken.py then routes.py", files)
+	}
+
+	if got := files[1].Symbols[0].Decorators[0].Name; got != "router.post" {
+		t.Errorf("decorator = %q, want router.post", got)
 	}
 }

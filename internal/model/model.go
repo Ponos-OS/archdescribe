@@ -66,6 +66,7 @@ type Service struct {
 	Operations          []Operation  `json:"operations"`
 	Unresolved          []Unresolved `json:"unresolved"`
 	Comments            []Comment    `json:"comments"`
+	Files               []SourceFile `json:"files"`
 }
 
 type EntryPoint struct {

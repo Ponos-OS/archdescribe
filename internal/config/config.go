@@ -49,6 +49,9 @@ type Output struct {
 
 // Config is a valid configuration with every path made absolute.
 type Config struct {
+	// Dir is the absolute directory holding the file; the paths written in
+	// the file are relative to it.
+	Dir           string
 	Services      []Service
 	ExtractionDir string
 	Outputs       []Output
@@ -67,8 +70,12 @@ func Load(path string, known Known) (Config, error) {
 
 	var document yaml.Node
 
-	if err := yaml.Unmarshal(data, &document); err != nil {
-		return Config{}, ProblemError{File: path, Line: 1, Message: err.Error()}
+	if yamlErr := yaml.Unmarshal(data, &document); yamlErr != nil {
+		return Config{}, ProblemError{
+			File:    path,
+			Line:    1,
+			Message: yamlErr.Error(),
+		}
 	}
 
 	if document.Kind != yaml.DocumentNode || len(document.Content) == 0 {
@@ -79,8 +86,13 @@ func Load(path string, known Known) (Config, error) {
 		}
 	}
 
+	base, err := filepath.Abs(filepath.Dir(path))
+	if err != nil {
+		return Config{}, fmt.Errorf("locating the configuration: %w", err)
+	}
+
 	rd := &reader{file: path, problems: nil}
-	cfg := rd.config(document.Content[0], filepath.Dir(path), known)
+	cfg := rd.config(document.Content[0], base, known)
 
 	if len(rd.problems) > 0 {
 		sort.SliceStable(rd.problems, func(i, j int) bool {
@@ -121,6 +133,7 @@ func (r *reader) config(node *yaml.Node, base string, known Known) Config {
 	outputs, dirs := r.outputs(root, base, known)
 
 	cfg := Config{
+		Dir:              base,
 		Services:         services,
 		ExtractionDir:    r.extraction(root, base),
 		Outputs:          outputs,

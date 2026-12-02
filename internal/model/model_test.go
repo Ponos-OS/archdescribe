@@ -1,6 +1,7 @@
 package model_test
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -182,5 +183,72 @@ func TestReadTellsToRunExtractWhenThereAreNoFiles(t *testing.T) {
 	if err == nil ||
 		!strings.Contains(err.Error(), "does not exist: run extract first") {
 		t.Errorf("error = %v", err)
+	}
+}
+
+func writeStreamed(
+	t *testing.T,
+	name string,
+	files ...model.SourceFile,
+) string {
+	t.Helper()
+
+	dir := t.TempDir()
+
+	writer, err := model.NewWriter(dir, toolVersion)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	service, err := writer.Service(
+		model.Service{Name: name, Language: "python"},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, file := range files {
+		if addErr := service.Add(file); addErr != nil {
+			t.Fatal(addErr)
+		}
+	}
+
+	if closeErr := errors.Join(
+		service.Close(),
+		writer.Close(),
+	); closeErr != nil {
+		t.Fatal(closeErr)
+	}
+
+	return dir
+}
+
+func TestWriterAppendsSourceFilesInTheOrderTheyAreAdded(t *testing.T) {
+	call := model.Call{Callee: "broker.publish", In: "create_order", Line: 12}
+	dir := writeStreamed(
+		t,
+		"orders-api",
+		model.SourceFile{Path: "routes.py", Calls: []model.Call{call}},
+		model.SourceFile{Path: "db.py", Calls: []model.Call{call}},
+	)
+
+	got, err := model.Read(dir, toolVersion)
+
+	files := got.Services[0].Files
+	if err != nil || len(files) != 2 || files[0].Path != "routes.py" ||
+		files[1].Path != "db.py" || files[1].Calls[0].Callee != call.Callee {
+		t.Errorf("files = %+v, err = %v", files, err)
+	}
+}
+
+func TestWriterWritesAServiceWithoutFilesAsAnEmptyList(t *testing.T) {
+	dir := writeStreamed(t, "billing")
+
+	data, readErr := os.ReadFile(filepath.Join(dir, "billing.json"))
+	_, err := model.Read(dir, toolVersion)
+
+	if readErr != nil || err != nil ||
+		!strings.HasSuffix(string(data), "\"files\": []\n}\n") {
+		t.Errorf("billing.json = %q, read errors %v and %v", data, readErr, err)
 	}
 }

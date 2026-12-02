@@ -1,9 +1,10 @@
-package c4
+package c4_test
 
 import (
 	"slices"
 	"testing"
 
+	"github.com/kasir-barati/archdescribe/internal/emit/c4"
 	"github.com/kasir-barati/archdescribe/internal/model"
 )
 
@@ -40,13 +41,13 @@ func TestBuildViewsListsTheCallerThenEachOperationInCallOrder(t *testing.T) {
 		},
 	}}}
 
-	got := buildViews(extracted)
+	got := c4.BuildViews(extracted)
 
-	want := []View{{
+	want := []c4.View{{
 		ID:          "orders_api_post_orders",
 		Title:       "POST /orders",
 		Description: "Place an order",
-		Steps: []Step{
+		Steps: []c4.Step{
 			{From: "caller", To: "orders_api", Label: "POST /orders"},
 			{From: "orders_api", To: "postgresql", Label: "INSERT orders"},
 			{From: "rabbitmq", To: "orders_api", Label: "CONSUME Refunds"},
@@ -60,13 +61,17 @@ func TestBuildViewsListsTheCallerThenEachOperationInCallOrder(t *testing.T) {
 }
 
 func TestRenderViewsWritesTheLikeC4Syntax(t *testing.T) {
-	views := []View{{
-		ID:    "orders_api_get_orders",
-		Title: `GET "orders"`,
-		Steps: []Step{{From: "caller", To: "orders_api", Label: "GET /orders"}},
-	}}
+	views := []c4.View{
+		{
+			ID:    "orders_api_get_orders",
+			Title: `GET "orders"`,
+			Steps: []c4.Step{
+				{From: "caller", To: "orders_api", Label: "GET /orders"},
+			},
+		},
+	}
 
-	got := renderViews(views)
+	got := c4.RenderViews(views)
 
 	want := `
 views {

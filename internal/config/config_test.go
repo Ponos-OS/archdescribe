@@ -123,6 +123,10 @@ func TestLoadAcceptsAValidFileAndResolvesPathsAgainstItsDirectory(
 
 	base := filepath.Dir(path)
 
+	if cfg.Dir != base {
+		t.Errorf("Dir = %q, want the file's directory %q", cfg.Dir, base)
+	}
+
 	if got, want := cfg.Services[1].Root, filepath.Join(
 		base,
 		"services/billing",

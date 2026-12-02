@@ -1,0 +1,295 @@
+package python_test
+
+import (
+	"reflect"
+	"testing"
+
+	"go.uber.org/goleak"
+
+	"github.com/kasir-barati/archdescribe/internal/lang/python"
+	"github.com/kasir-barati/archdescribe/internal/model"
+)
+
+func TestMain(m *testing.M) {
+	goleak.VerifyTestMain(m)
+}
+
+func parse(t *testing.T, source string) model.SourceFile {
+	t.Helper()
+
+	file, err := python.New().Parse("src/routes.py", []byte(source))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return file
+}
+
+func TestParseReadsClassesFunctionsAndMethodsWithTheirQualifiedNames(
+	t *testing.T,
+) {
+	source := `class OrderRepository(Repository, metaclass=Meta):
+    def add(self, order):
+        def audit():
+            pass
+
+    async def remove(self, order_id):
+        pass
+
+
+def create_order():
+    pass
+`
+
+	file := parse(t, source)
+
+	got := make([]model.Symbol, len(file.Symbols))
+	for i, symbol := range file.Symbols {
+		got[i] = model.Symbol{
+			Kind: symbol.Kind, Name: symbol.Name, Qualified: symbol.Qualified,
+			Line: symbol.Line, Async: symbol.Async, Bases: symbol.Bases,
+		}
+	}
+
+	want := []model.Symbol{
+		{
+			Kind:      model.Class,
+			Name:      "OrderRepository",
+			Qualified: "OrderRepository",
+			Line:      1,
+			Bases:     []string{"Repository"},
+		},
+		{
+			Kind:      model.Method,
+			Name:      "add",
+			Qualified: "OrderRepository.add",
+			Line:      2,
+		},
+		{
+			Kind:      model.Function,
+			Name:      "audit",
+			Qualified: "OrderRepository.add.audit",
+			Line:      3,
+		},
+		{
+			Kind:      model.Method,
+			Name:      "remove",
+			Qualified: "OrderRepository.remove",
+			Line:      6,
+			Async:     true,
+		},
+		{
+			Kind:      model.Function,
+			Name:      "create_order",
+			Qualified: "create_order",
+			Line:      10,
+		},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("symbols =\n%+v\nwant\n%+v", got, want)
+	}
+}
+
+func TestParseReadsDecoratorsWithTheirArgumentsOnTheSymbolBelow(t *testing.T) {
+	source := `@router.post("/orders", response_model=Order, status_code=201)
+@audited
+async def create_order(order: OrderIn, db=Depends(get_db)) -> Order:
+    pass
+`
+
+	file := parse(t, source)
+
+	want := []model.Decorator{
+		{
+			Name: "router.post",
+			Arguments: []model.Argument{
+				{Value: `"/orders"`},
+				{Name: "response_model", Value: "Order"},
+				{Name: "status_code", Value: "201"},
+			},
+			Line: 1,
+		},
+		{Name: "audited", Line: 2},
+	}
+	if file.Symbols[0].Line != 3 ||
+		!reflect.DeepEqual(file.Symbols[0].Decorators, want) {
+		t.Errorf(
+			"symbol = %+v, want line 3 with decorators %+v",
+			file.Symbols[0],
+			want,
+		)
+	}
+}
+
+func TestParseReadsEveryKindOfImport(t *testing.T) {
+	source := `import os, sys as system
+from orders.models import Order as Row, Customer
+from . import utils
+from ..shared import *
+`
+
+	file := parse(t, source)
+
+	want := []model.Import{
+		{Module: "os", Line: 1},
+		{Module: "sys", Alias: "system", Line: 1},
+		{
+			Module: "orders.models",
+			Line:   2,
+			Names: []model.ImportedName{
+				{Name: "Order", Alias: "Row"},
+				{Name: "Customer"},
+			},
+		},
+		{Module: ".", Line: 3, Names: []model.ImportedName{{Name: "utils"}}},
+		{Module: "..shared", Line: 4, Wildcard: true},
+	}
+	if !reflect.DeepEqual(file.Imports, want) {
+		t.Errorf("imports =\n%+v\nwant\n%+v", file.Imports, want)
+	}
+}
+
+func TestParseReadsCallsWithTheirArgumentsAndTheSymbolTheyAreIn(t *testing.T) {
+	source := `broker.connect()
+
+
+class OrderService:
+    async def place(self, order):
+        await self.broker.publish("OrderPlaced", payload, *extra, **options)
+        Order(name=order.name)
+`
+
+	file := parse(t, source)
+
+	want := []model.Call{
+		{Callee: "broker.connect", Line: 1},
+		{
+			Callee: "self.broker.publish",
+			In:     "OrderService.place",
+			Line:   6,
+			Arguments: []model.Argument{
+				{Value: `"OrderPlaced"`},
+				{Value: "payload"},
+				{Name: "*", Value: "extra"},
+				{Name: "**", Value: "options"},
+			},
+		},
+		{
+			Callee: "Order", In: "OrderService.place", Line: 7,
+			Arguments: []model.Argument{{Name: "name", Value: "order.name"}},
+		},
+	}
+	if !reflect.DeepEqual(file.Calls, want) {
+		t.Errorf("calls =\n%+v\nwant\n%+v", file.Calls, want)
+	}
+}
+
+func TestParseReadsCallsNestedInArgumentsDefaultsAndDecorators(t *testing.T) {
+	source := `@router.get("/orders", dependencies=[Depends(authenticate)])
+def list_orders(db=Depends(get_db)):
+    return db.query(Order).filter(Order.open).all()
+`
+
+	file := parse(t, source)
+
+	got := make([]string, len(file.Calls))
+	for i, call := range file.Calls {
+		got[i] = call.In + ":" + call.Callee
+	}
+
+	want := []string{
+		":Depends",
+		"list_orders:Depends",
+		"list_orders:db.query(Order).filter(Order.open).all",
+		"list_orders:db.query(Order).filter",
+		"list_orders:db.query",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("calls = %q, want %q", got, want)
+	}
+}
+
+func TestParseReadsEveryComment(t *testing.T) {
+	source := `# <archdescribe:flow title="Place an order">
+# Creates the order and returns **immediately**.
+# </archdescribe:flow>
+def create_order():
+    publish()  # fire and forget
+`
+
+	file := parse(t, source)
+
+	want := []model.RawComment{
+		{Text: `# <archdescribe:flow title="Place an order">`, Line: 1},
+		{Text: "# Creates the order and returns **immediately**.", Line: 2},
+		{Text: "# </archdescribe:flow>", Line: 3},
+		{Text: "# fire and forget", Line: 5},
+	}
+	if !reflect.DeepEqual(file.Comments, want) {
+		t.Errorf("comments =\n%+v\nwant\n%+v", file.Comments, want)
+	}
+}
+
+func TestParseReportsASyntaxErrorAndStillReadsTheRestOfTheFile(t *testing.T) {
+	source := `import os
+
+
+def broken(:
+    pass
+
+
+def fine():
+    publish("OrderPlaced")
+`
+
+	file := parse(t, source)
+
+	if len(file.SyntaxErrors) == 0 || file.SyntaxErrors[0].Line != 4 {
+		t.Errorf("syntax errors = %+v, want one on line 4", file.SyntaxErrors)
+	}
+
+	if len(file.Imports) != 1 || file.Imports[0].Module != "os" {
+		t.Errorf("imports = %+v", file.Imports)
+	}
+
+	if len(file.Calls) == 0 ||
+		file.Calls[len(file.Calls)-1].Callee != "publish" {
+		t.Errorf("calls = %+v, want the one after the error", file.Calls)
+	}
+}
+
+func TestParseOfAnEmptyFileHasNothingInIt(t *testing.T) {
+	file := parse(t, "")
+
+	if len(
+		file.Symbols,
+	)+len(
+		file.Imports,
+	)+len(
+		file.Calls,
+	)+len(
+		file.Comments,
+	)+len(
+		file.SyntaxErrors,
+	) != 0 {
+		t.Errorf("file = %+v", file)
+	}
+}
+
+func TestParseCutsAnArgumentLongerThanTheLimit(t *testing.T) {
+	value := make([]byte, 2000)
+	for i := range value {
+		value[i] = 'x'
+	}
+
+	file := parse(t, `record("`+string(value)+`")`)
+
+	got := file.Calls[0].Arguments[0].Value
+	if len(got) > 520 || got[len(got)-len("…"):] != "…" {
+		t.Errorf(
+			"argument has %d bytes and ends with %q",
+			len(got),
+			got[len(got)-3:],
+		)
+	}
+}

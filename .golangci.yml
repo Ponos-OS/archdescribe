@@ -36,6 +36,7 @@ linters:
     - revive
     - sloglint
     - thelper
+    - testpackage
     - tparallel
     - unconvert
     - unparam
@@ -132,6 +133,7 @@ linters:
           allow:
             - $gostd
             - go.yaml.in/yaml
+            - github.com/bmatcuk/doublestar
             - go.uber.org/goleak
             - github.com/kasir-barati/archdescribe/internal/config
         emit:
@@ -150,6 +152,32 @@ linters:
             - go.uber.org/goleak
             - github.com/kasir-barati/archdescribe/internal/model
             - github.com/kasir-barati/archdescribe/internal/emit
+        lang:
+          list-mode: original
+          files: ["**/internal/lang/*.go"]
+          allow:
+            - $gostd
+            - go.uber.org/goleak
+            - github.com/kasir-barati/archdescribe/internal/model
+            - github.com/kasir-barati/archdescribe/internal/lang
+        lang-python:
+          list-mode: original
+          files: ["**/internal/lang/python/**"]
+          allow:
+            - $gostd
+            - go.uber.org/goleak
+            - github.com/odvcencio/gotreesitter
+            - github.com/kasir-barati/archdescribe/internal/model
+            - github.com/kasir-barati/archdescribe/internal/lang/python
+        walk:
+          list-mode: original
+          files: ["**/internal/walk/**"]
+          allow:
+            - $gostd
+            - go.uber.org/goleak
+            - github.com/bmatcuk/doublestar
+            - github.com/go-git/go-git/v5/plumbing/format/gitignore
+            - github.com/kasir-barati/archdescribe/internal/walk
         root:
           list-mode: original
           files: ["**/archdescribe.go"]
@@ -157,7 +185,9 @@ linters:
             - $gostd
             - github.com/kasir-barati/archdescribe/internal/config
             - github.com/kasir-barati/archdescribe/internal/emit
+            - github.com/kasir-barati/archdescribe/internal/lang
             - github.com/kasir-barati/archdescribe/internal/model
+            - github.com/kasir-barati/archdescribe/internal/walk
         root-test:
           list-mode: original
           files: ["**/archdescribe_test.go"]
@@ -166,6 +196,8 @@ linters:
             - go.uber.org/goleak
             - github.com/kasir-barati/archdescribe
             - github.com/kasir-barati/archdescribe/internal/emit
+            - github.com/kasir-barati/archdescribe/internal/lang
+            - github.com/kasir-barati/archdescribe/internal/model
         cmd:
           list-mode: original
           files: ["**/cmd/**"]
@@ -174,6 +206,7 @@ linters:
             - go.uber.org/goleak
             - github.com/spf13/cobra
             - github.com/kasir-barati/archdescribe
+            - github.com/kasir-barati/archdescribe/internal/lang
           deny:
             - pkg: github.com/kasir-barati/archdescribe/internal/config
               desc: cmd goes through the root package

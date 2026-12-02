@@ -5,14 +5,14 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+
+	"github.com/bmatcuk/doublestar/v4"
 )
 
 const maxTypos = 2
 
 func validGlob(glob string) bool {
-	_, err := path.Match(glob, "")
-
-	return err == nil
+	return doublestar.ValidatePattern(glob)
 }
 
 func inside(child, parent string) bool {

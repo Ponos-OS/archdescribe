@@ -1,14 +1,15 @@
-package c4
+package c4_test
 
 import (
 	"testing"
 
+	"github.com/kasir-barati/archdescribe/internal/emit/c4"
 	"github.com/kasir-barati/archdescribe/internal/model"
 )
 
 func TestEveryOperationKindHasAVerb(t *testing.T) {
 	for _, kind := range model.OperationKinds() {
-		if verbs()[kind] == "" {
+		if c4.Verbs()[kind] == "" {
 			t.Errorf("operation kind %q has no verb in labels.go", kind)
 		}
 	}
@@ -21,7 +22,7 @@ func TestStepLabelMarksDeclaredOperations(t *testing.T) {
 		Origin: model.Declared,
 	}
 
-	got := stepLabel(op)
+	got := c4.StepLabel(op)
 
 	if want := "CALL https://api.stripe.com/v1/charges (declared)"; got != want {
 		t.Errorf("label = %q, want %q", got, want)

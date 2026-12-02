@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -10,6 +11,8 @@ import (
 	"github.com/kasir-barati/archdescribe"
 	"github.com/kasir-barati/archdescribe/internal/emit"
 	"github.com/kasir-barati/archdescribe/internal/emit/c4"
+	"github.com/kasir-barati/archdescribe/internal/lang"
+	"github.com/kasir-barati/archdescribe/internal/lang/python"
 )
 
 func main() {
@@ -21,8 +24,8 @@ func main() {
 
 func newTool() archdescribe.Tool {
 	return archdescribe.Tool{
-		Emitters:  emit.NewRegistry(c4.Emitter{}),
-		Languages: []string{"python"},
+		Emitters: emit.NewRegistry(c4.Emitter{}),
+		Parsers:  lang.NewRegistry(python.New()),
 	}
 }
 
@@ -31,7 +34,7 @@ func run(args []string, stdout io.Writer) error {
 	root.SetArgs(args)
 	root.SetOut(stdout)
 
-	return root.Execute()
+	return root.ExecuteContext(context.Background())
 }
 
 func newRootCommand(tool archdescribe.Tool) *cobra.Command {

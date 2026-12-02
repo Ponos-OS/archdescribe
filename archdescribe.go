@@ -8,6 +8,7 @@ import (
 
 	"github.com/kasir-barati/archdescribe/internal/config"
 	"github.com/kasir-barati/archdescribe/internal/emit"
+	"github.com/kasir-barati/archdescribe/internal/lang"
 	"github.com/kasir-barati/archdescribe/internal/model"
 )
 
@@ -22,15 +23,17 @@ const (
 )
 
 var (
-	errNoParser      = errors.New("no parser is registered for the language")
+	errCheckNotBuilt = errors.New(
+		"check is not built yet: it arrives with the comment support",
+	)
 	errUnknownOutput = errors.New("no output uses the format")
 )
 
 // Tool is everything the commands work with: the formats and the languages
 // that were built in.
 type Tool struct {
-	Emitters  emit.Registry
-	Languages []string
+	Emitters emit.Registry
+	Parsers  lang.Registry
 }
 
 func (t Tool) load(path string) (config.Config, error) {
@@ -52,7 +55,7 @@ func (t Tool) load(path string) (config.Config, error) {
 
 	return config.Load(
 		path,
-		config.Known{Languages: t.Languages, Formats: formats},
+		config.Known{Languages: t.Parsers.Languages(), Formats: formats},
 	)
 }
 
@@ -93,23 +96,11 @@ func (t Tool) Generate(configPath, format string) error {
 	return nil
 }
 
-// Extract reads the source of every service into the extracted files.
-func (t Tool) Extract(configPath string) error {
-	return t.requireParsers(configPath)
-}
-
 // Check validates the archdescribe comments and lists unresolved calls.
 func (t Tool) Check(configPath string) error {
-	return t.requireParsers(configPath)
-}
-
-// requireParsers stops after the configuration is valid: no language parser
-// exists yet to read the services with.
-func (t Tool) requireParsers(configPath string) error {
-	cfg, err := t.load(configPath)
-	if err != nil {
+	if _, err := t.load(configPath); err != nil {
 		return err
 	}
 
-	return fmt.Errorf("%w %q", errNoParser, cfg.Services[0].Language)
+	return errCheckNotBuilt
 }
