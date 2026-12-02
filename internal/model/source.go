@@ -15,6 +15,7 @@ type SourceFile struct {
 	Symbols      []Symbol      `json:"symbols"`
 	Imports      []Import      `json:"imports"`
 	Calls        []Call        `json:"calls"`
+	Constants    []Constant    `json:"constants"`
 	Comments     []RawComment  `json:"comments"`
 	SyntaxErrors []SyntaxError `json:"syntaxErrors"`
 }
@@ -68,6 +69,30 @@ type Call struct {
 	Arguments []Argument `json:"arguments,omitempty"`
 	In        string     `json:"in,omitempty"`
 	Line      int        `json:"line"`
+}
+
+type ValueKind string
+
+const (
+	// StringValue and NumberValue are literals; Value of a string is the text
+	// between the quotes, escape sequences as written.
+	StringValue ValueKind = "string"
+	NumberValue ValueKind = "number"
+	// NameValue is another name, such as QUEUE = names.ORDERS; Value is it.
+	NameValue ValueKind = "name"
+	// ExpressionValue is anything else, such as a call or an f-string; Value
+	// is its source text.
+	ExpressionValue ValueKind = "expression"
+)
+
+// Constant is a name assigned once at module level or directly in a class
+// body. Qualified is the dotted path in the file, such as Queues.ORDERS.
+type Constant struct {
+	Name      string    `json:"name"`
+	Qualified string    `json:"qualified"`
+	Kind      ValueKind `json:"kind"`
+	Value     string    `json:"value"`
+	Line      int       `json:"line"`
 }
 
 // RawComment is a comment as written, comment marker included.

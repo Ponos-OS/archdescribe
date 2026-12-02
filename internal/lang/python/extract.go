@@ -38,6 +38,7 @@ func newExtractor(
 			Symbols:      []model.Symbol{},
 			Imports:      []model.Import{},
 			Calls:        []model.Call{},
+			Constants:    []model.Constant{},
 			Comments:     []model.RawComment{},
 			SyntaxErrors: []model.SyntaxError{},
 		},
@@ -81,6 +82,8 @@ func (e *extractor) visit(node *gotreesitter.Node, sc scope) {
 		e.importFrom(node)
 	case "call":
 		e.call(node, sc)
+	case "assignment":
+		e.assignment(node, sc)
 	case nodeComment:
 		e.file.Comments = append(
 			e.file.Comments,

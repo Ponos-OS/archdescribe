@@ -114,11 +114,15 @@ func replace(old, replacement string) string {
 func TestLoadAcceptsAValidFileAndResolvesPathsAgainstItsDirectory(
 	t *testing.T,
 ) {
-	path := workspace(t, validFile, serviceDirs()...)
+	path := workspace(t, validFile+"\nresolve:\n  depth: 3\n", serviceDirs()...)
 
 	cfg, err := config.Load(path, known())
 	if err != nil {
 		t.Fatalf("a valid file was rejected: %v", err)
+	}
+
+	if cfg.ResolveDepth != 3 {
+		t.Errorf("ResolveDepth = %d, want 3", cfg.ResolveDepth)
 	}
 
 	base := filepath.Dir(path)
@@ -165,7 +169,7 @@ func TestLoadReportsEachProblem(t *testing.T) {
 			file: replace("ignore:", "cache: true\nignore:"),
 			dirs: serviceDirs(),
 			want: []string{
-				"archdescribe.yaml:20: cache is not a known key; accepted keys: version, services, extraction, outputs, ignore, unresolved, detectors",
+				"archdescribe.yaml:20: cache is not a known key; accepted keys: version, services, extraction, outputs, ignore, unresolved, resolve, detectors",
 			},
 		},
 		{
@@ -177,6 +181,23 @@ func TestLoadReportsEachProblem(t *testing.T) {
 			dirs: serviceDirs(),
 			want: []string{
 				"archdescribe.yaml:7: services[0].port is not a known key; accepted keys: name, root, language",
+			},
+		},
+		{
+			name: "a resolve depth out of range",
+			file: validFile + "\nresolve:\n  depth: 0\n",
+			dirs: serviceDirs(),
+			want: []string{
+				"archdescribe.yaml:29: resolve.depth 0 is not accepted; accepted values: 1 to 50",
+			},
+		},
+		{
+			name: "a resolve section without a depth and with an unknown key",
+			file: validFile + "\nresolve:\n  deph: 3\n",
+			dirs: serviceDirs(),
+			want: []string{
+				"archdescribe.yaml:29: resolve.deph is not a known key; accepted keys: depth",
+				"archdescribe.yaml:29: resolve.depth is required",
 			},
 		},
 		{
@@ -415,5 +436,45 @@ func TestLoadReportsAnEmptyFile(t *testing.T) {
 
 	if len(got) != 1 || got[0] != "archdescribe.yaml:1: the file is empty" {
 		t.Errorf("problems = %q", got)
+	}
+}
+
+func TestLoadAppliesTheDefaultOfEveryOptionalSetting(t *testing.T) {
+	minimal := `version: 1
+
+services:
+  - name: orders-api
+    root: services/orders-api
+    language: python
+
+extraction:
+  dir: .archdescribe/extracted
+
+outputs:
+  - format: c4
+    dir: architecture/generated
+    options:
+      project: shop
+`
+
+	cfg, err := config.Load(workspace(t, minimal, serviceDirs()...), known())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(cfg.Ignore) != 0 {
+		t.Errorf("Ignore = %q, want none", cfg.Ignore)
+	}
+
+	if cfg.FailOnUnresolved {
+		t.Error("FailOnUnresolved = true, want false (unresolved: warn)")
+	}
+
+	if cfg.ResolveDepth != config.DefaultResolveDepth {
+		t.Errorf(
+			"ResolveDepth = %d, want %d",
+			cfg.ResolveDepth,
+			config.DefaultResolveDepth,
+		)
 	}
 }

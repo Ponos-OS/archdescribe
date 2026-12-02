@@ -37,11 +37,14 @@ ignore:
 
 unresolved: warn
 
+resolve:
+  depth: 8
+
 detectors:
   rules: []
 ```
 
-Paths are relative to the file. Directories the tool writes (`extraction.dir`, each output `dir`) are created. The `c4` format takes one option, `project`, the LikeC4 project name.
+`resolve.depth` (1 to 50, default 8) is how many imports, re-exports, aliases and base classes one lookup follows before it gives up and reports why. Paths are relative to the file. Directories the tool writes (`extraction.dir`, each output `dir`) are created. The `c4` format takes one option, `project`, the LikeC4 project name.
 
 ## Develop
 
@@ -81,3 +84,21 @@ Results are handed to the writer in path order and appended to the service file 
 | 5,824 |  4.9 s |               49 MB |
 
 Without streaming the same runs took 60, 132 and 402 MB.
+
+## Resolving calls
+
+`internal/resolve` binds the calls and argument texts of one service to the symbols and constants defined in it. It works on the extracted facts only (symbols, imports, calls, constants) and knows no language: what differs between languages comes from a `resolve.Conventions` that the language's package implements (how a file is named in an import, what the receiver is called inside a method, which methods are abstract, how a literal is written). The Python one is `lang/python/conventions.go`.
+
+- **Names.** A name is looked up in its own file, then through its imports (aliases, named imports, relative imports, wildcard imports, and re-exports through a package), then through the base classes for the receiver (`self.x`) and for `Class.x`.
+- **Abstract bases.** A call to a method binds to the method and to every override in a subclass found in the project, since the class of a receiver is not known. An abstract method is left out when it has an implementation, and is reported unresolved when it has none.
+- **Constants.** An argument that is a literal, or a name assigned a literal at module level or in a class body (directly, through other constants, or imported), resolves to that literal.
+- **Unresolved, with a reason:** a receiver whose class is not known (`self.broker.publish`, a parameter), a name from outside the project, a name assigned more than once, a value computed or read at run time (a call, an f-string, `settings.queue`), and a chain longer than `resolve.depth`. Cycles end the same way.
+
+Not read yet: type annotations of parameters and attributes, which is what would bind `broker.publish` when `broker` is an argument.
+
+### Python conventions
+
+- A file is importable by its path (`src/app/orders.py` as `src.app.orders`) and, when the directories above it each hold an `__init__.py`, by the name below the first directory that does not (`app.orders`). Matching more loosely would mistake `import json` for a project file.
+- A leading dot in an import is the package of the importing file, each further dot the package above it.
+- The receiver is `self` or `cls`. A method is abstract when it is marked `abstractmethod` or its class is a `Protocol`.
+- A literal is a plain quoted string or digits; f-strings and bytes are not, and escape sequences are kept as written.

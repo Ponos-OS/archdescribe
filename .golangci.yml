@@ -178,6 +178,22 @@ linters:
             - github.com/bmatcuk/doublestar
             - github.com/go-git/go-git/v5/plumbing/format/gitignore
             - github.com/kasir-barati/archdescribe/internal/walk
+        resolve:
+          list-mode: original
+          files: ["**/internal/resolve/**", "!$test"]
+          allow:
+            - $gostd
+            - github.com/kasir-barati/archdescribe/internal/model
+            - github.com/kasir-barati/archdescribe/internal/resolve
+        resolve-test:
+          list-mode: original
+          files: ["**/internal/resolve/*_test.go"]
+          allow:
+            - $gostd
+            - go.uber.org/goleak
+            - github.com/kasir-barati/archdescribe/internal/lang/python
+            - github.com/kasir-barati/archdescribe/internal/model
+            - github.com/kasir-barati/archdescribe/internal/resolve
         root:
           list-mode: original
           files: ["**/archdescribe.go"]

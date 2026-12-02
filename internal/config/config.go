@@ -18,7 +18,11 @@ const (
 	supportedVersion = 1
 	unresolvedWarn   = "warn"
 	unresolvedError  = "error"
+	maxResolveDepth  = 50
 )
+
+// DefaultResolveDepth is used when resolve.depth is not set.
+const DefaultResolveDepth = 8
 
 // OptionError is one option a format does not accept.
 type OptionError struct {
@@ -58,6 +62,9 @@ type Config struct {
 	Ignore        []string
 	// FailOnUnresolved is true when unresolved is error.
 	FailOnUnresolved bool
+	// ResolveDepth is how many imports, re-exports, aliases and base classes
+	// one lookup follows before giving up.
+	ResolveDepth int
 }
 
 // Load reads and validates the file at path. Paths inside it are relative to
@@ -124,6 +131,7 @@ func (r *reader) config(node *yaml.Node, base string, known Known) Config {
 		"outputs",
 		"ignore",
 		"unresolved",
+		"resolve",
 		"detectors",
 	)
 
@@ -139,6 +147,7 @@ func (r *reader) config(node *yaml.Node, base string, known Known) Config {
 		Outputs:          outputs,
 		Ignore:           r.ignore(root),
 		FailOnUnresolved: r.unresolved(root),
+		ResolveDepth:     r.resolveDepth(root),
 	}
 
 	r.detectors(root)
@@ -181,6 +190,31 @@ func (r *reader) unresolved(root object) bool {
 
 		return false
 	}
+}
+
+func (r *reader) resolveDepth(root object) int {
+	f := r.field(root, "resolve", false)
+	if !f.present() {
+		return DefaultResolveDepth
+	}
+
+	depth, df := r.integer(r.object(f.path, f.node, "depth"), "depth")
+	if !df.present() {
+		return DefaultResolveDepth
+	}
+
+	if depth < 1 || depth > maxResolveDepth {
+		r.addf(
+			df.node,
+			"resolve.depth %d is not accepted; accepted values: 1 to %d",
+			depth,
+			maxResolveDepth,
+		)
+
+		return DefaultResolveDepth
+	}
+
+	return depth
 }
 
 func (r *reader) ignore(root object) []string {

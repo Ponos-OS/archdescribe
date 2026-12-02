@@ -1,0 +1,368 @@
+package resolve_test
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"go.uber.org/goleak"
+
+	"github.com/kasir-barati/archdescribe/internal/lang/python"
+	"github.com/kasir-barati/archdescribe/internal/model"
+	"github.com/kasir-barati/archdescribe/internal/resolve"
+)
+
+func TestMain(m *testing.M) {
+	goleak.VerifyTestMain(m)
+}
+
+type project struct {
+	t        *testing.T
+	files    map[string]model.SourceFile
+	resolver *resolve.Resolver
+}
+
+func newProject(t *testing.T, depth int, sources map[string]string) project {
+	t.Helper()
+
+	files := make(map[string]model.SourceFile, len(sources))
+	list := make([]model.SourceFile, 0, len(sources))
+
+	for path, source := range sources {
+		file, err := python.New().Parse(path, []byte(source))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		files[path] = file
+		list = append(list, file)
+	}
+
+	return project{
+		t:        t,
+		files:    files,
+		resolver: resolve.New(list, depth, python.New()),
+	}
+}
+
+// call resolves the first call to callee found in the file at path.
+func (p project) call(path, callee string) resolve.Resolution {
+	p.t.Helper()
+
+	for _, call := range p.files[path].Calls {
+		if call.Callee == callee {
+			return p.resolver.Call(path, call)
+		}
+	}
+
+	p.t.Fatalf("%s has no call to %s", path, callee)
+
+	return resolve.Resolution{}
+}
+
+func symbols(targets []resolve.Target) []string {
+	names := make([]string, len(targets))
+	for i, target := range targets {
+		names[i] = target.File + ":" + target.Symbol
+	}
+
+	return names
+}
+
+func (p project) assertCall(path, callee string, want ...string) {
+	p.t.Helper()
+
+	got := p.call(path, callee)
+	if !slices.Equal(symbols(got.Targets), want) {
+		p.t.Errorf(
+			"%s in %s resolves to %v (%q), want %v",
+			callee, path, symbols(got.Targets), got.Reason, want,
+		)
+	}
+}
+
+func (p project) assertUnresolved(path, callee, reason string) {
+	p.t.Helper()
+
+	got := p.call(path, callee)
+	if got.Resolved() || !strings.Contains(got.Reason, reason) {
+		p.t.Errorf(
+			"%s in %s = %v (%q), want unresolved with %q",
+			callee, path, symbols(got.Targets), got.Reason, reason,
+		)
+	}
+}
+
+func TestCallsResolveThroughImportsAliasesAndReExports(t *testing.T) {
+	p := newProject(t, 8, map[string]string{
+		"app/__init__.py":     "",
+		"app/util.py":         "def slugify(text):\n    pass\n",
+		"app/repo.py":         "class OrdersRepo:\n    def add(self):\n        pass\n",
+		"app/pkg/__init__.py": "from ..repo import OrdersRepo\n",
+		"app/orders.py": `import app.util as u
+from . import util
+from .pkg import OrdersRepo as Repo
+from .repo import *
+import sqlalchemy
+from fastapi import APIRouter
+
+
+def local():
+    pass
+
+
+def create():
+    u.slugify("a")
+    util.slugify("a")
+    Repo()
+    Repo.add(None)
+    OrdersRepo.add(None)
+    local()
+    sqlalchemy.select()
+    APIRouter()
+    undefined_name()
+    handlers[0]()
+`,
+	})
+
+	p.assertCall("app/orders.py", "u.slugify", "app/util.py:slugify")
+	p.assertCall("app/orders.py", "util.slugify", "app/util.py:slugify")
+	p.assertCall("app/orders.py", "Repo", "app/repo.py:OrdersRepo")
+	p.assertCall("app/orders.py", "Repo.add", "app/repo.py:OrdersRepo.add")
+	p.assertCall(
+		"app/orders.py",
+		"OrdersRepo.add",
+		"app/repo.py:OrdersRepo.add",
+	)
+	p.assertCall("app/orders.py", "local", "app/orders.py:local")
+	p.assertUnresolved(
+		"app/orders.py", "sqlalchemy.select",
+		"imported from outside the project: sqlalchemy",
+	)
+	p.assertUnresolved(
+		"app/orders.py", "APIRouter",
+		"imported from outside the project: fastapi",
+	)
+	p.assertUnresolved(
+		"app/orders.py", "undefined_name",
+		"undefined_name is not defined in app/orders.py",
+	)
+	p.assertUnresolved(
+		"app/orders.py",
+		"handlers[0]",
+		"not a plain dotted name",
+	)
+}
+
+func TestCallsResolveInASourceRootLayout(t *testing.T) {
+	p := newProject(t, 8, map[string]string{
+		"src/shop/__init__.py": "",
+		"src/shop/pay.py":      "def charge():\n    pass\n",
+		"src/shop/cart.py":     "from shop.pay import charge\n\n\ndef checkout():\n    charge()\n",
+	})
+
+	p.assertCall("src/shop/cart.py", "charge", "src/shop/pay.py:charge")
+}
+
+func TestACallThroughAnAbstractBaseReachesTheImplementations(t *testing.T) {
+	p := newProject(t, 8, map[string]string{
+		"brokers.py": `from abc import ABC, abstractmethod
+
+
+class Broker(ABC):
+    @abstractmethod
+    def publish(self, queue, body):
+        ...
+
+    def close(self):
+        pass
+
+
+class RabbitMqBroker(Broker):
+    def publish(self, queue, body):
+        self.close()
+
+
+class FastRabbitMqBroker(RabbitMqBroker):
+    def publish(self, queue, body):
+        pass
+
+
+class InMemoryBroker(Broker):
+    def publish(self, queue, body):
+        pass
+
+    def close(self):
+        pass
+
+
+class Orphan(ABC):
+    @abstractmethod
+    def run(self):
+        ...
+
+
+class Sender:
+    def send(self):
+        Broker.publish(self, "orders", "{}")
+        Orphan.run(self)
+`,
+	})
+
+	p.assertCall(
+		"brokers.py", "Broker.publish",
+		"brokers.py:FastRabbitMqBroker.publish",
+		"brokers.py:InMemoryBroker.publish",
+		"brokers.py:RabbitMqBroker.publish",
+	)
+	p.assertUnresolved(
+		"brokers.py", "Orphan.run",
+		"Orphan.run is abstract and no class in the project implements it",
+	)
+	p.assertCall(
+		"brokers.py", "self.close",
+		"brokers.py:Broker.close",
+		"brokers.py:InMemoryBroker.close",
+	)
+}
+
+func TestACallOnSelfFindsTheMethodOnABaseClass(t *testing.T) {
+	p := newProject(t, 8, map[string]string{
+		"base.py": "class Base:\n    def helper(self):\n        pass\n",
+		"child.py": `from .base import Base
+
+
+class Child(Base):
+    def run(self):
+        self.helper()
+        self.broker.publish()
+        self.missing()
+`,
+	})
+
+	p.assertCall("child.py", "self.helper", "base.py:Base.helper")
+	p.assertUnresolved(
+		"child.py", "self.broker.publish",
+		"Child has no broker, and neither has a base class in the project",
+	)
+	p.assertUnresolved("child.py", "self.missing", "Child has no missing")
+}
+
+func TestValuesFollowConstantsAndClassAttributesAndReportTheRest(t *testing.T) {
+	p := newProject(t, 8, map[string]string{
+		"config.py": `QUEUE = "orders"
+ALIAS = QUEUE
+settings = load()
+TOPIC = settings.topic
+LIMIT = 1 + 2
+TWICE = "a"
+TWICE = "b"
+RETRIES = 3
+
+
+class Names:
+    REFUNDS = "refunds"
+`,
+		"sender.py": `from .config import QUEUE, ALIAS, TOPIC, TWICE, RETRIES, LIMIT, Names
+from . import config
+
+
+class Base:
+    PREFIX = "base"
+
+
+class Sender(Base):
+    OWN = "own"
+
+    def go(self):
+        pass
+`,
+	})
+
+	cases := []struct {
+		in     string
+		expr   string
+		want   string
+		reason string
+	}{
+		{"", `"orders"`, "orders", ""},
+		{"", "42", "42", ""},
+		{"", "QUEUE", "orders", ""},
+		{"", "ALIAS", "orders", ""},
+		{"", "RETRIES", "3", ""},
+		{"", "Names.REFUNDS", "refunds", ""},
+		{"", "config.QUEUE", "orders", ""},
+		{"Sender.go", "self.OWN", "own", ""},
+		{"Sender.go", "self.PREFIX", "base", ""},
+		{
+			"",
+			"TOPIC",
+			"",
+			"topic is an attribute of settings, a value whose type is not known",
+		},
+		{"", "LIMIT", "", "1 + 2, which is computed or read at run time"},
+		{"", "TWICE", "", "TWICE is assigned more than once"},
+		{"", `f"{QUEUE}.x"`, "", `is not a literal or a name`},
+		{"", "settings.queue", "", "settings is not defined in sender.py"},
+		{"", "TOPIC.name", "", "a value whose type is not known"},
+		{"", "Names", "", "Names is not a constant"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.expr, func(t *testing.T) {
+			got := p.resolver.Value("sender.py", tc.in, tc.expr)
+
+			if got.Text != tc.want ||
+				!strings.Contains(got.Reason, tc.reason) ||
+				got.Resolved() != (tc.reason == "") {
+				t.Errorf(
+					"Value(%q) = %q (%q), want %q (%q)",
+					tc.expr, got.Text, got.Reason, tc.want, tc.reason,
+				)
+			}
+		})
+	}
+}
+
+func TestImportCyclesTerminateWithAReason(t *testing.T) {
+	p := newProject(t, 8, map[string]string{
+		"a.py": "from .b import X\n",
+		"b.py": "from .a import X\n",
+		"c.py": "from .a import X\n\n\ndef run():\n    X()\n",
+		"loop.py": `class A(B):
+    pass
+
+
+class B(A):
+    pass
+
+
+def run():
+    A.missing()
+`,
+	})
+
+	p.assertUnresolved("c.py", "X", "(resolve.depth)")
+	p.assertUnresolved("loop.py", "A.missing", "has no missing")
+}
+
+func TestTheDepthLimitStopsALongChainOfConstants(t *testing.T) {
+	sources := map[string]string{
+		"chain.py": "C0 = \"end\"\nC1 = C0\nC2 = C1\nC3 = C2\nC4 = C3\n",
+	}
+
+	shallow := newProject(t, 3, sources).resolver.Value("chain.py", "", "C4")
+	if shallow.Resolved() ||
+		!strings.Contains(shallow.Reason, "(resolve.depth)") {
+		t.Errorf(
+			"depth 3 gave %q (%q), want a depth reason",
+			shallow.Text,
+			shallow.Reason,
+		)
+	}
+
+	deep := newProject(t, 8, sources).resolver.Value("chain.py", "", "C4")
+	if deep.Text != "end" {
+		t.Errorf("depth 8 gave %q (%q), want end", deep.Text, deep.Reason)
+	}
+}

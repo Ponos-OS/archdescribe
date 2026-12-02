@@ -293,3 +293,190 @@ func TestParseCutsAnArgumentLongerThanTheLimit(t *testing.T) {
 		)
 	}
 }
+
+func TestParseReadsConstantsAtModuleLevelAndInClassBodiesOnly(t *testing.T) {
+	source := `ORDERS = "orders"
+RETRIES: int = 3
+ALIAS = names.ORDERS
+TOPIC = f"{prefix}.orders"
+QUEUE = settings.queue_name()
+BYTES = b"orders"
+TRIPLE = """a b"""
+local = "not recorded"
+
+
+class Queues:
+    REFUNDS = 'refunds'
+
+    def run(self):
+        inside = "not recorded"
+`
+
+	file := parse(t, source)
+
+	want := []model.Constant{
+		{
+			Name:      "ORDERS",
+			Qualified: "ORDERS",
+			Kind:      model.StringValue,
+			Value:     "orders",
+			Line:      1,
+		},
+		{
+			Name:      "RETRIES",
+			Qualified: "RETRIES",
+			Kind:      model.NumberValue,
+			Value:     "3",
+			Line:      2,
+		},
+		{
+			Name:      "ALIAS",
+			Qualified: "ALIAS",
+			Kind:      model.NameValue,
+			Value:     "names.ORDERS",
+			Line:      3,
+		},
+		{
+			Name:      "TOPIC",
+			Qualified: "TOPIC",
+			Kind:      model.ExpressionValue,
+			Value:     `f"{prefix}.orders"`,
+			Line:      4,
+		},
+		{
+			Name:      "QUEUE",
+			Qualified: "QUEUE",
+			Kind:      model.ExpressionValue,
+			Value:     "settings.queue_name()",
+			Line:      5,
+		},
+		{
+			Name:      "BYTES",
+			Qualified: "BYTES",
+			Kind:      model.ExpressionValue,
+			Value:     `b"orders"`,
+			Line:      6,
+		},
+		{
+			Name:      "TRIPLE",
+			Qualified: "TRIPLE",
+			Kind:      model.StringValue,
+			Value:     "a b",
+			Line:      7,
+		},
+		{
+			Name:      "local",
+			Qualified: "local",
+			Kind:      model.StringValue,
+			Value:     "not recorded",
+			Line:      8,
+		},
+		{
+			Name:      "REFUNDS",
+			Qualified: "Queues.REFUNDS",
+			Kind:      model.StringValue,
+			Value:     "refunds",
+			Line:      12,
+		},
+	}
+
+	if !reflect.DeepEqual(file.Constants, want) {
+		t.Errorf("constants =\n%+v\nwant\n%+v", file.Constants, want)
+	}
+}
+
+func TestParseStillReadsTheCallsOnTheRightOfAnAssignment(t *testing.T) {
+	file := parse(t, "client = connect(url)\n")
+
+	if len(file.Calls) != 1 || file.Calls[0].Callee != "connect" {
+		t.Errorf("calls = %+v, want one call to connect", file.Calls)
+	}
+}
+
+func TestModuleNamesAreThePathAndTheNameBelowTheSourceRoot(t *testing.T) {
+	paths := []string{
+		"src/shop/__init__.py",
+		"src/shop/pay.py",
+		"src/shop/sub/__init__.py",
+		"src/shop/sub/tax.py",
+		"scripts/seed.py",
+	}
+
+	got := python.New().ModuleNames(paths)
+
+	want := map[string][]string{
+		"src/shop/__init__.py":     {"src.shop", "shop"},
+		"src/shop/pay.py":          {"src.shop.pay", "shop.pay"},
+		"src/shop/sub/__init__.py": {"src.shop.sub", "shop.sub"},
+		"src/shop/sub/tax.py":      {"src.shop.sub.tax", "shop.sub.tax"},
+		"scripts/seed.py":          {"scripts.seed", "seed"},
+	}
+
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("module names = %v, want %v", got, want)
+	}
+}
+
+func TestQualifyTurnsRelativeImportsIntoFullModuleNames(t *testing.T) {
+	cases := []struct {
+		file, module, want string
+		ok                 bool
+	}{
+		{"app/orders.py", "app.util", "app.util", true},
+		{"app/orders.py", ".util", "app.util", true},
+		{"app/orders.py", ".", "app", true},
+		{"app/orders.py", "..shared", "shared", true},
+		{"app/orders.py", "...shared", "", false},
+		{"app/__init__.py", ".util", "app.util", true},
+		{"app/pkg/__init__.py", "..repo", "app.repo", true},
+		{"main.py", ".config", "config", true},
+		{"main.py", ".", "", true},
+	}
+
+	for _, tc := range cases {
+		got, ok := python.New().Qualify(tc.file, tc.module)
+		if got != tc.want || ok != tc.ok {
+			t.Errorf(
+				"Qualify(%q, %q) = %q, %v, want %q, %v",
+				tc.file, tc.module, got, ok, tc.want, tc.ok,
+			)
+		}
+	}
+}
+
+func TestLiteralReadsPlainStringsAndNumbersOnly(t *testing.T) {
+	cases := map[string]string{
+		`"orders"`: "orders",
+		`'orders'`: "orders",
+		"42":       "42",
+	}
+
+	for expr, want := range cases {
+		if got, ok := python.New().Literal(expr); !ok || got != want {
+			t.Errorf("Literal(%s) = %q, %v, want %q", expr, got, ok, want)
+		}
+	}
+
+	for _, expr := range []string{`f"a"`, `b"a"`, `"a" "b"`, `"a"+x`, "x", "1.5", ""} {
+		if got, ok := python.New().Literal(expr); ok {
+			t.Errorf("Literal(%s) = %q, want it rejected", expr, got)
+		}
+	}
+}
+
+func TestAbstractIsAnAbstractMethodOrAProtocolMethod(t *testing.T) {
+	parser := python.New()
+	abstract := model.Symbol{
+		Decorators: []model.Decorator{{Name: "abc.abstractmethod"}},
+	}
+	plain := model.Symbol{}
+	protocol := model.Symbol{Bases: []string{"typing.Protocol"}}
+	regular := model.Symbol{Bases: []string{"Base"}}
+
+	if !parser.Abstract(abstract, regular) || parser.Abstract(plain, regular) ||
+		!parser.Abstract(plain, protocol) {
+		t.Error(
+			"Abstract does not tell abstract methods and Protocol methods apart",
+		)
+	}
+}
