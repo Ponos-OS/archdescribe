@@ -113,3 +113,8 @@ func (r *Resolver) IsParameter(path, in, name string) bool {
 
 	return found
 }
+
+// IsReceiver says whether name is what a method calls the object it runs on.
+func (r *Resolver) IsReceiver(name string) bool {
+	return slices.Contains(r.conventions.Receivers(), name)
+}

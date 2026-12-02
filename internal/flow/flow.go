@@ -28,6 +28,9 @@ type Input struct {
 	EntryPoints []model.EntryPoint
 	Resolver    *resolve.Resolver
 	Depth       int
+	// Watch are the packages whose calls a flow reports when no comment
+	// covers them.
+	Watch []string
 }
 
 type event struct {
@@ -39,6 +42,7 @@ type event struct {
 type builder struct {
 	resolver *resolve.Resolver
 	depth    int
+	watch    []string
 	// events are, for each function, its calls and the statement-level
 	// operations in it, in source order.
 	events map[resolve.Target][]event
@@ -86,6 +90,7 @@ func newBuilder(input Input) *builder {
 	b := &builder{
 		resolver: input.Resolver,
 		depth:    depth,
+		watch:    input.Watch,
 		events:   map[resolve.Target][]event{},
 		wrappers: map[resolve.Target][]model.Operation{},
 		ignored:  map[resolve.Target]bool{},

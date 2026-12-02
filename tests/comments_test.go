@@ -42,7 +42,9 @@ app.include_router(router)
 @router.get("/profile")
 async def profile(cache: RedisCache):
     # <archdescribe:does cache.read="profile:{user}" via="Redis" />
-    return await cache.get("profile:42")
+    await cache.get("profile:42")
+    # <archdescribe:does broker.publish="ResearchRequests" via="RabbitMQ" />
+    await publish("ResearchRequests")
 
 
 # <archdescribe:entry message="ResearchRequests" title="Research a profile" />
@@ -107,7 +109,7 @@ func TestCheckPassesOnCorrectCommentsAndExtractFindsWhatTheySay(t *testing.T) {
 	}
 
 	if !strings.Contains(
-		output, "found 2 entry points and 3 operations",
+		output, "found 2 entry points and 4 operations",
 	) {
 		t.Errorf("extract said %q", output)
 	}

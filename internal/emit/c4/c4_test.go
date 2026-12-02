@@ -106,6 +106,77 @@ func TestWriteRefusesTwoNamesThatGetTheSameElementID(t *testing.T) {
 	}
 }
 
+func TestCheckNamesBothPlacesOfTwoNamesThatGetTheSameElementID(t *testing.T) {
+	extracted := model.Extracted{Services: []model.Service{{
+		Name: "orders-api",
+		Flows: []model.Flow{{
+			EntryPoint: "POST /orders",
+			Operations: []model.Operation{
+				{
+					Kind:     model.DBInsert,
+					System:   "order-db",
+					Location: model.Location{File: "src/a.py", Line: 3},
+				},
+				{
+					Kind:     model.DBInsert,
+					System:   "Order DB",
+					Location: model.Location{File: "src/b.py", Line: 9},
+				},
+			},
+		}},
+	}}}
+	writer, _ := c4.Emitter{}.Prepare(map[string]any{"project": "shop"})
+
+	got := writer.Check(extracted)
+
+	want := `"order-db" (src/a.py:3) and "Order DB" (src/b.py:9) get the same element id "order_db"`
+	if len(got) != 1 || got[0].Message != want || got[0].File != "src/b.py" ||
+		got[0].Line != 9 || got[0].Service != "orders-api" {
+		t.Errorf("problems = %+v, want one: %s", got, want)
+	}
+}
+
+func TestTheSpellingThatComesFirstInPathAndLineOrderIsTheOneShown(
+	t *testing.T,
+) {
+	extracted := model.Extracted{Services: []model.Service{{
+		Name: "scraper",
+		Flows: []model.Flow{
+			{
+				EntryPoint: "RUN b",
+				Operations: []model.Operation{{
+					Kind:     model.HTTPCall,
+					System:   "IMMOWELT",
+					Location: model.Location{File: "src/b.py", Line: 9},
+				}},
+			},
+			{
+				EntryPoint: "RUN a",
+				Operations: []model.Operation{{
+					Kind:     model.HTTPCall,
+					System:   "immowelt",
+					Location: model.Location{File: "src/a.py", Line: 3},
+				}},
+			},
+		},
+	}}}
+
+	dir := writeProject(t, extracted)
+
+	got, err := os.ReadFile(filepath.Join(dir, "model.c4"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !strings.Contains(string(got), `immowelt = external "immowelt"`) ||
+		strings.Contains(string(got), `"IMMOWELT"`) {
+		t.Errorf(
+			"model should show immowelt once, spelled as in a.py:\n%s",
+			got,
+		)
+	}
+}
+
 func TestWriteMergesSystemsThatDifferOnlyInCase(t *testing.T) {
 	extracted := model.Extracted{Services: []model.Service{{
 		Name:        "orders-api",

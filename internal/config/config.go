@@ -68,6 +68,8 @@ type Config struct {
 	// ResolveDepth is how many imports, re-exports, aliases and base classes
 	// one lookup follows before giving up.
 	ResolveDepth int
+	// Watch are the packages whose calls check wants a comment on.
+	Watch []string
 }
 
 // Load reads and validates the file at path. Paths inside it are relative to
@@ -135,6 +137,7 @@ func (r *reader) config(node *yaml.Node, base string, known Known) Config {
 		"ignore",
 		"unresolved",
 		"resolve",
+		"check",
 	)
 
 	r.version(root)
@@ -150,6 +153,7 @@ func (r *reader) config(node *yaml.Node, base string, known Known) Config {
 		Ignore:           r.globs(root, "ignore"),
 		FailOnUnresolved: r.unresolved(root),
 		ResolveDepth:     r.resolveDepth(root),
+		Watch:            r.watch(root),
 	}
 
 	r.checkLayout(roots, dirs)
@@ -216,6 +220,33 @@ func (r *reader) resolveDepth(root object) int {
 	}
 
 	return depth
+}
+
+func (r *reader) watch(root object) []string {
+	f := r.field(root, "check", false)
+	if !f.present() {
+		return nil
+	}
+
+	section := r.object(f.path, f.node, "watch")
+	items := r.list(section, "watch", false)
+	packages := make([]string, 0, len(items))
+
+	for i, item := range items {
+		path := fmt.Sprintf("check.watch[%d]", i)
+
+		switch {
+		case item.Kind != yaml.ScalarNode || item.Tag != yamlString:
+			r.addf(item, "%s must be a string", path)
+		case strings.TrimSpace(item.Value) == "" ||
+			strings.ContainsAny(item.Value, " \t/"):
+			r.addf(item, "%s %q is not the name of a package", path, item.Value)
+		default:
+			packages = append(packages, item.Value)
+		}
+	}
+
+	return packages
 }
 
 func (r *reader) globs(root object, key string) []string {

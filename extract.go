@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/kasir-barati/archdescribe/internal/check"
 	"github.com/kasir-barati/archdescribe/internal/comments"
 	"github.com/kasir-barati/archdescribe/internal/config"
 	"github.com/kasir-barati/archdescribe/internal/flow"
@@ -46,13 +47,19 @@ type CommentProblem struct {
 	Message string
 }
 
-// Report says what Extract and Check read.
+// Finding is something Check found, at a place in the source of a service.
+type Finding = check.Finding
+
+// Report says what Extract and Check read, and what Check found.
 type Report struct {
 	Files           int
 	EntryPoints     int
 	Operations      int
 	SyntaxErrors    []SyntaxProblem
 	CommentProblems []CommentProblem
+	// Errors and Warnings are what Check found in the flows; Errors fail it.
+	Errors   []Finding
+	Warnings []Finding
 }
 
 // analysis is what is known about one service once its files are read.
@@ -96,16 +103,60 @@ func (t Tool) Extract(ctx context.Context, configPath string) (Report, error) {
 }
 
 // Check reads every service as Extract does and writes nothing; what is wrong
-// with the comments is in the report.
+// with the comments and with the flows they describe is in the report.
 func (t Tool) Check(ctx context.Context, configPath string) (Report, error) {
 	cfg, err := t.load(configPath)
 	if err != nil {
 		return Report{}, err
 	}
 
-	return t.eachService(ctx, cfg, func(config.Service, analysis) error {
+	var services []model.Service
+
+	report, err := t.eachService(ctx, cfg, func(
+		service config.Service,
+		found analysis,
+	) error {
+		head := emptyService(service)
+		head.EntryPoints = found.entryPoints
+		head.Flows = found.flows
+		services = append(services, head)
+
 		return nil
 	})
+	if err != nil {
+		return Report{}, err
+	}
+
+	result := check.Run(check.Input{
+		Services:          services,
+		UnresolvedIsError: cfg.FailOnUnresolved,
+	})
+	report.Errors = slices.Concat(result.Errors, t.collisions(cfg, services))
+	report.Warnings = result.Warnings
+
+	return report, nil
+}
+
+// collisions asks each configured format what it would refuse to write.
+func (t Tool) collisions(
+	cfg config.Config,
+	services []model.Service,
+) []Finding {
+	var found []Finding
+
+	for _, output := range cfg.Outputs {
+		emitter, _ := t.Emitters.Lookup(output.Format)
+		writer, _ := emitter.Prepare(output.Options)
+
+		for _, problem := range writer.Check(model.Extracted{Services: services}) {
+			finding := Finding(problem)
+			if !slices.Contains(found, finding) {
+				found = append(found, finding)
+			}
+		}
+	}
+
+	return found
 }
 
 func (t Tool) eachService(
@@ -162,6 +213,7 @@ func (Tool) analyze(
 		Comments:    found.comments,
 		EntryPoints: found.entryPoints,
 		Resolver:    resolve.New(files, cfg.ResolveDepth, conventions),
+		Watch:       cfg.Watch,
 	})
 
 	return found, nil

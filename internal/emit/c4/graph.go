@@ -1,11 +1,13 @@
 package c4
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
 	"unicode"
 
+	"github.com/kasir-barati/archdescribe/internal/emit"
 	"github.com/kasir-barati/archdescribe/internal/model"
 )
 
@@ -76,61 +78,125 @@ func withSystem(operations []model.Operation) []model.Operation {
 	return known
 }
 
+// named is a name that becomes an element, and where it was written.
+type named struct {
+	kind    string
+	name    string
+	service string
+	at      model.Location
+}
+
+// namesOf lists what the extracted files name, in service, path and line
+// order, so the spelling that comes first is the same whatever order the files
+// were read in.
+func namesOf(extracted model.Extracted) []named {
+	var found []named
+
+	for _, service := range extracted.Services {
+		found = append(found, named{
+			kind: "service", name: service.Name, service: service.Name,
+		})
+
+		for _, flow := range service.Flows {
+			for _, op := range withSystem(flow.Operations) {
+				found = append(found, named{
+					kind:    systemKind(op.Kind),
+					name:    op.System,
+					service: service.Name,
+					at:      op.Location,
+				})
+			}
+		}
+	}
+
+	slices.SortStableFunc(found, func(a, b named) int {
+		return cmp.Or(
+			strings.Compare(a.service, b.service),
+			strings.Compare(a.at.File, b.at.File),
+			a.at.Line-b.at.Line,
+		)
+	})
+
+	return found
+}
+
+func (n named) place() string {
+	if n.at.File == "" {
+		return "the service " + n.service
+	}
+
+	return fmt.Sprintf("%s:%d", n.at.File, n.at.Line)
+}
+
+// collisions lists the names that differ but become the same element id.
+func collisions(extracted model.Extracted) []emit.Problem {
+	first := map[string]named{}
+
+	var problems []emit.Problem
+
+	for _, item := range namesOf(extracted) {
+		id := elementID(item.name)
+
+		previous, seen := first[id]
+		if !seen {
+			first[id] = item
+
+			continue
+		}
+
+		if normalized(previous.name) != normalized(item.name) {
+			problems = append(problems, emit.Problem{
+				Service: item.service,
+				File:    item.at.File,
+				Line:    item.at.Line,
+				Message: fmt.Sprintf(
+					"%q (%s) and %q (%s) get the same element id %q",
+					previous.name,
+					previous.place(),
+					item.name,
+					item.place(),
+					id,
+				),
+			})
+		}
+	}
+
+	return problems
+}
+
 func buildGraph(extracted model.Extracted) (*graph, error) {
 	g := &graph{elements: map[string]element{}}
 	names := map[string]string{}
 
-	add := func(kind, name string) error {
-		id := elementID(name)
-		if previous, seen := names[id]; seen &&
-			normalized(previous) != normalized(name) {
-			return fmt.Errorf(
-				"%w: %q and %q become %q",
-				errIDCollision, previous, name, id,
-			)
-		}
+	for _, item := range namesOf(extracted) {
+		id := elementID(item.name)
 
-		if _, seen := names[id]; !seen {
-			names[id] = name
-		}
-
-		if _, seen := g.elements[id]; !seen {
-			g.elements[id] = element{
-				id:   id,
-				kind: kind,
-				name: strings.Join(strings.Fields(name), " "),
+		if previous, seen := names[id]; seen {
+			if normalized(previous) != normalized(item.name) {
+				return nil, fmt.Errorf(
+					"%w: %q and %q become %q",
+					errIDCollision, previous, item.name, id,
+				)
 			}
+
+			if item.kind == "service" {
+				g.elements[id] = element{
+					id: id, kind: item.kind, name: g.elements[id].name,
+				}
+			}
+
+			continue
 		}
 
-		return nil
-	}
-
-	for _, service := range extracted.Services {
-		if err := add("service", service.Name); err != nil {
-			return nil, err
-		}
-
-		if err := addSystems(add, service); err != nil {
-			return nil, err
+		names[id] = item.name
+		g.elements[id] = element{
+			id:   id,
+			kind: item.kind,
+			name: strings.Join(strings.Fields(item.name), " "),
 		}
 	}
 
 	return g, nil
-}
-
-func addSystems(
-	add func(kind, name string) error,
-	service model.Service,
-) error {
-	for _, flow := range service.Flows {
-		for _, op := range withSystem(flow.Operations) {
-			if err := add(systemKind(op.Kind), op.System); err != nil {
-				return err
-			}
-		}
-	}
-
-	return nil
 }
 
 func (g *graph) sorted() []element {

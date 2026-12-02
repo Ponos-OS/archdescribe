@@ -3,6 +3,7 @@ package config_test
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -113,7 +114,7 @@ func TestLoadAcceptsAValidFileAndResolvesPathsAgainstItsDirectory(
 ) {
 	path := workspace(
 		t,
-		validFile+"\nresolve:\n  depth: 3\n",
+		validFile+"\nresolve:\n  depth: 3\n\ncheck:\n  watch: [sqlalchemy, redis]\n",
 		serviceDirs()...)
 
 	cfg, err := config.Load(path, known())
@@ -123,6 +124,10 @@ func TestLoadAcceptsAValidFileAndResolvesPathsAgainstItsDirectory(
 
 	if cfg.ResolveDepth != 3 {
 		t.Errorf("ResolveDepth = %d, want 3", cfg.ResolveDepth)
+	}
+
+	if want := []string{"sqlalchemy", "redis"}; !slices.Equal(cfg.Watch, want) {
+		t.Errorf("Watch = %q, want %q", cfg.Watch, want)
 	}
 
 	base := filepath.Dir(path)
@@ -169,7 +174,7 @@ func TestLoadReportsEachProblem(t *testing.T) {
 			file: replace("ignore:", "cache: true\nignore:"),
 			dirs: serviceDirs(),
 			want: []string{
-				"archdescribe.yaml:20: cache is not a known key; accepted keys: version, services, extraction, outputs, ignore, unresolved, resolve",
+				"archdescribe.yaml:20: cache is not a known key; accepted keys: version, services, extraction, outputs, ignore, unresolved, resolve, check",
 			},
 		},
 		{
@@ -198,6 +203,30 @@ func TestLoadReportsEachProblem(t *testing.T) {
 			want: []string{
 				"archdescribe.yaml:26: resolve.deph is not a known key; accepted keys: depth",
 				"archdescribe.yaml:26: resolve.depth is required",
+			},
+		},
+		{
+			name: "a watched package that is not a name",
+			file: validFile + "\ncheck:\n  watch:\n    - \"sql alchemy\"\n",
+			dirs: serviceDirs(),
+			want: []string{
+				`archdescribe.yaml:27: check.watch[0] "sql alchemy" is not the name of a package`,
+			},
+		},
+		{
+			name: "a watched package that is not a string",
+			file: validFile + "\ncheck:\n  watch:\n    - 3\n",
+			dirs: serviceDirs(),
+			want: []string{
+				"archdescribe.yaml:27: check.watch[0] must be a string",
+			},
+		},
+		{
+			name: "an unknown key of check",
+			file: validFile + "\ncheck:\n  watchlist: []\n",
+			dirs: serviceDirs(),
+			want: []string{
+				"archdescribe.yaml:26: check.watchlist is not a known key; accepted keys: watch",
 			},
 		},
 		{

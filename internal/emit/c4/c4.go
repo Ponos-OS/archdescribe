@@ -29,3 +29,7 @@ type writer struct {
 func (w writer) Write(extracted model.Extracted, dir string) error {
 	return write(w.options, extracted, dir)
 }
+
+func (writer) Check(extracted model.Extracted) []emit.Problem {
+	return collisions(extracted)
+}

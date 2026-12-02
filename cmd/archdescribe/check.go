@@ -17,7 +17,7 @@ func newCheckCommand(
 ) *cobra.Command {
 	return &cobra.Command{
 		Use:   "check",
-		Short: "Report what is wrong with the archdescribe comments",
+		Short: "Report what is wrong with the comments and the flows they describe",
 		Args:  cobra.NoArgs,
 		RunE: func(command *cobra.Command, _ []string) error {
 			report, err := tool.Check(command.Context(), *configPath)
@@ -26,20 +26,34 @@ func newCheckCommand(
 			}
 
 			for _, problem := range report.CommentProblems {
-				command.PrintErrf(
-					"%s: %s:%d: %s\n",
-					problem.Service,
-					problem.File,
-					problem.Line,
-					problem.Message,
-				)
+				printFinding(command, "", archdescribe.Finding(problem))
 			}
 
-			if count := len(report.CommentProblems); count > 0 {
+			for _, finding := range report.Errors {
+				printFinding(command, "", finding)
+			}
+
+			for _, finding := range report.Warnings {
+				printFinding(command, "warning: ", finding)
+			}
+
+			count := len(report.CommentProblems) + len(report.Errors)
+			if count > 0 {
 				return fmt.Errorf("%w: %d problems", errChecksFailed, count)
 			}
 
 			return nil
 		},
 	}
+}
+
+func printFinding(
+	command *cobra.Command,
+	prefix string,
+	finding archdescribe.Finding,
+) {
+	command.PrintErrf(
+		"%s%s: %s:%d: %s\n",
+		prefix, finding.Service, finding.File, finding.Line, finding.Message,
+	)
 }

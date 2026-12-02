@@ -14,9 +14,21 @@ type OptionError struct {
 	Message string
 }
 
+// Problem is something in the extracted files that this format cannot write,
+// at a place in the source of a service (File is empty for a service).
+type Problem struct {
+	Service string
+	File    string
+	Line    int
+	Message string
+}
+
 // Writer turns the extracted files into the files of one output.
 type Writer interface {
 	Write(extracted model.Extracted, dir string) error
+	// Check lists what Write would refuse, each with its place, writing
+	// nothing.
+	Check(extracted model.Extracted) []Problem
 }
 
 // Emitter is one output format.

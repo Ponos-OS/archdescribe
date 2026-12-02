@@ -22,8 +22,19 @@ func TestMain(m *testing.M) {
 func build(t *testing.T, depth int, sources map[string]string) []model.Flow {
 	t.Helper()
 
+	return buildWatching(t, depth, nil, sources)
+}
+
+func buildWatching(
+	t *testing.T,
+	depth int,
+	watch []string,
+	sources map[string]string,
+) []model.Flow {
+	t.Helper()
+
 	parser := python.New()
-	input := flow.Input{Depth: depth}
+	input := flow.Input{Depth: depth, Watch: watch}
 
 	for _, path := range sortedKeys(sources) {
 		file, err := parser.Parse(path, []byte(sources[path]))
@@ -362,4 +373,77 @@ func TestLinkTiesAPublishToItsConsumerAndACallToItsRoute(t *testing.T) {
 		"-",
 		"-",
 	})
+}
+
+const watchedSource = `from redis.asyncio import Redis
+from sqlalchemy.ext.asyncio import AsyncSession
+import httpx
+
+
+class Repo:
+    session: AsyncSession
+    cache: Redis
+
+    def covered(self):
+        # <archdescribe:does db.read="users" via="PostgreSQL" />
+        self.session.execute()
+
+    def bare(self):
+        self.session.execute()
+        self.cache.get("a")
+        httpx.get("https://example.com")
+        len("a")
+
+    # <archdescribe:ignore />
+    def skipped(self):
+        self.session.execute()
+
+
+# <archdescribe:entry http="GET /users" />
+def users(repo: Repo):
+    repo.covered()
+    repo.bare()
+    repo.skipped()
+`
+
+func TestACallIntoAWatchedPackageNoCommentCoversIsListedWithItsPackage(
+	t *testing.T,
+) {
+	found := only(t, buildWatching(
+		t, 0, []string{"sqlalchemy", "redis"},
+		map[string]string{"shop.py": watchedSource},
+	))
+
+	got := make([]string, len(found.Watched))
+	for i, watched := range found.Watched {
+		got[i] = fmt.Sprintf(
+			"%s %s %d",
+			watched.Package,
+			watched.Callee,
+			watched.Location.Line,
+		)
+	}
+
+	assertEqual(t, "watched", got, []string{
+		"sqlalchemy self.session.execute 15",
+		"redis self.cache.get 16",
+	})
+	assertEqual(t, "operations", operations(found), []string{"db.read users"})
+}
+
+func TestNothingIsWatchedWhenTheConfigurationNamesNoPackage(t *testing.T) {
+	found := only(t, build(t, 0, map[string]string{"shop.py": watchedSource}))
+
+	if len(found.Watched) != 0 {
+		t.Errorf("watched = %+v, want none", found.Watched)
+	}
+}
+
+func TestBuiltinsAndOutsideCallsAreNotListedAsUnresolved(t *testing.T) {
+	found := only(t, buildWatching(
+		t, 0, []string{"sqlalchemy"},
+		map[string]string{"shop.py": watchedSource},
+	))
+
+	assertEqual(t, "reasons", reasons(found), nil)
 }

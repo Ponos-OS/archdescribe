@@ -8,7 +8,7 @@ Two stages: `extract` writes language-neutral JSON files (the extracted files), 
 | ---------- | --------------------------------------------------------------------------------- |
 | `extract`  | Source files to the extracted files                                               |
 | `generate` | Extracted files to every configured output; `--format c4` writes only that one    |
-| `check`    | Reports what is wrong with the `archdescribe` comments; exits non-zero            |
+| `check`    | Reports what is wrong with the comments and the flows; exits non-zero             |
 | `explain`  | Prints the flow of one entry point: calls entered, operations, what is unresolved |
 | `version`  | Prints the tool version and the supported formats                                 |
 
@@ -40,9 +40,14 @@ unresolved: warn
 
 resolve:
   depth: 8
+
+check:
+  watch:
+    - sqlalchemy
+    - redis
 ```
 
-`resolve.depth` (1 to 50, default 8) is how many imports, re-exports, aliases and base classes one lookup follows before it gives up and reports why. Paths are relative to the file. Directories the tool writes (`extraction.dir`, each output `dir`) are created. The `c4` format takes one option, `project`, the LikeC4 project name.
+`check.watch` names the packages, as the code imports them, that talk to systems outside it (see `check` below). `resolve.depth` (1 to 50, default 8) is how many imports, re-exports, aliases and base classes one lookup follows before it gives up and reports why. Paths are relative to the file. Directories the tool writes (`extraction.dir`, each output `dir`) are created. The `c4` format takes one option, `project`, the LikeC4 project name.
 
 ## Develop
 
@@ -132,7 +137,22 @@ async def handle(self, request: ResearchRequest) -> None: ...
 - **Extract.** `extract` writes each valid tag as a comment of the service file, each `does` as an operation (`origin: declared`, with the function it is in and the code it covers) and each `entry` as an entry point. A comment that is wrong is reported on stderr with its file and line and left out; the run goes on.
 - **`check`.** Reads the files as `extract` does, writes nothing, and exits non-zero when a comment is wrong: an unknown tag, kind or attribute, a `does` without `via` or with two kinds, a repeated or empty attribute, an `entry` that is not above a function or has no start (or an `http` that is not `METHOD /path`), a tag that is never closed, closes nothing or closes in another function, a tag with no code to cover, a `{name}` that is not a parameter.
 
-Not built yet: what `check` says about names without a partner and about calls into packages that have no comment.
+## Check
+
+`check` reads the files and walks the flows as `extract` does, writes nothing, and exits non-zero when it finds an error. Every finding is `service: file:line: message`; warnings are printed with `warning:` and do not fail it.
+
+Errors:
+
+- a wrong comment (above);
+- a call that a flow reaches into a `check.watch` package, no `does` or `ignore` covers, and the message names the flow it is in: add the comment, or remove the call;
+- a queue that is published and not consumed, or consumed (by an entry point `message=` or a `broker.consume`) and not published, with the nearest other name suggested, so a typo shows as two findings. Queue names are compared as written: `Orders` and `orders` are two queues. A queue still written with a `{parameter}` is left alone, as it is listed as unresolved;
+- an `http.call` whose `via` is a configured service that has no entry point with that method and path, with the nearest route suggested;
+- two different names that would get the same element id in an output, naming both places.
+
+Warnings:
+
+- a system written in more than one way (`Immowelt`, `immowelt`, `IMMOWELT`): the names are one system whatever their case or spacing, shown as the first spelling in service, path and line order, and the other spellings are listed with their places;
+- the calls that could not be resolved, one for each callee and reason, as errors instead when the configuration says `unresolved: error`.
 
 ## Flows
 
@@ -141,7 +161,7 @@ Not built yet: what `check` says about names without a partner and about calls i
 - **The walk.** Every call that resolves to a function of the project is entered, in source order, through imports, base classes (an abstract method reaches its implementations) and protocols. A function already on the path is not entered again, and the walk stops 12 calls deep, saying so as unresolved. A function that leads to no operation is listed once.
 - **Operations.** A `does` inside a function adds an operation where it is; a `does` on a function adds one at every call to it. `{name}` in its target is the parameter `name`: it gets the literal, constant or f-string the caller passed (through as many callers as it takes), and a value that is computed or comes from configuration stays as `{name}` and is listed as unresolved with the reason. A call on a line a `does` or `ignore` covers is not entered, and a function with an `ignore` is not entered.
 - **Branches.** An operation in an `if`, `elif` or `else` carries the condition as written, or the title of a `when` comment right above that arm; nested arms are joined with "and".
-- **Unresolved.** A call that cannot be bound is listed once per callee and reason, except calls into what the file imports from outside the project.
+- **Unresolved.** A call that cannot be bound is listed once per callee and reason when it goes through something of the project or through a receiver whose type is not known. A builtin, a name from nowhere and a call into what the file imports from outside the project are not listed; the last is a finding of `check` when its package is watched.
 - **Links.** `generate` ties a `broker.publish` of a queue to the entry point `message="queue"`, and an `http.call` to the entry point `METHOD /path` of the service named in `via`. The `c4` format draws the link as `navigateTo` the other view.
 
 `archdescribe explain "POST /orders"` prints the calls entered with their depth and place, each operation with where its comment is and where it leads, and what is unresolved. Calling a class does not enter its constructor.

@@ -39,6 +39,7 @@ func (b *builder) walk(entry model.EntryPoint) model.Flow {
 			Calls:      []model.FlowCall{},
 			Operations: []model.Operation{},
 			Unresolved: []model.Unresolved{},
+			Watched:    []model.Watched{},
 		},
 		onPath:   map[resolve.Target]bool{},
 		reported: map[string]bool{},
@@ -155,12 +156,59 @@ func (w *walker) descend(
 }
 
 func (w *walker) unresolved(file string, call model.Call, reason string) {
-	head, _, _ := strings.Cut(call.Callee, ".")
-	if w.resolver.Reference(file, call.In, head).Kind == resolve.External {
+	at := model.Location{File: file, Line: call.Line}
+
+	reference := w.resolver.Reference(file, call.In, call.Callee)
+	if reference.Kind == resolve.External {
+		w.outside(call.Callee, reference.External, at)
+
 		return
 	}
 
-	w.report(call.Callee, reason, model.Location{File: file, Line: call.Line})
+	if w.worthReporting(file, call.In, call.Callee) {
+		w.report(call.Callee, reason, at)
+	}
+}
+
+// worthReporting is true for a call that goes through something of the
+// project or whose receiver has no known type; a builtin or a name from
+// nowhere is not a call the project can be asked to explain.
+func (w *walker) worthReporting(file, in, callee string) bool {
+	head, _, _ := strings.Cut(callee, ".")
+
+	if w.resolver.IsReceiver(head) || w.resolver.IsParameter(file, in, head) {
+		return true
+	}
+
+	switch w.resolver.Reference(file, in, head).Kind {
+	case resolve.ProjectSymbol, resolve.ProjectVariable:
+		return true
+	case resolve.Unknown, resolve.External:
+		return false
+	}
+
+	return false
+}
+
+// outside notes a call into a watched package that no comment covers.
+func (w *walker) outside(callee, name string, at model.Location) {
+	for _, watched := range w.watch {
+		if name != watched && !strings.HasPrefix(name, watched+".") {
+			continue
+		}
+
+		key := fmt.Sprintf("%s:%d:%s", at.File, at.Line, callee)
+		if w.reported[key] {
+			return
+		}
+
+		w.reported[key] = true
+		w.flow.Watched = append(w.flow.Watched, model.Watched{
+			Callee: callee, Package: watched, Location: at,
+		})
+
+		return
+	}
 }
 
 func (w *walker) report(callee, reason string, at model.Location) {

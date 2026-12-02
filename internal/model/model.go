@@ -133,6 +133,15 @@ type Flow struct {
 	Calls      []FlowCall   `json:"calls"`
 	Operations []Operation  `json:"operations"`
 	Unresolved []Unresolved `json:"unresolved"`
+	Watched    []Watched    `json:"watched"`
+}
+
+// Watched is a call into a package the configuration watches that no comment
+// covers.
+type Watched struct {
+	Callee   string   `json:"callee"`
+	Package  string   `json:"package"`
+	Location Location `json:"location"`
 }
 
 // FlowCall is a call the walk entered. Depth is 1 for a call made by the
