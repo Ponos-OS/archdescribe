@@ -13,13 +13,6 @@ views {
     orders_api -> api_stripe_com "[payment is card] CALL https://api.stripe.com/v1/charges"
   }
 
-  dynamic view orders_api_get_orders_order_id {
-    title "GET /orders/{order_id}"
-    caller -> orders_api "GET /orders/{order_id}"
-    orders_api -> redis "GET order:{order_id}"
-    orders_api -> postgresql "SELECT orders"
-  }
-
   dynamic view billing_post_invoices {
     title "POST /invoices"
     caller -> billing "POST /invoices"
