@@ -6,6 +6,7 @@ tasks:
     cmds:
       - go mod download
       - go mod download -modfile=tools/go.mod
+      - go tool -modfile=tools/go.mod lefthook install
   build:
     desc: Build the binary
     cmd: go build -o bin/archdescribe ./cmd/archdescribe
