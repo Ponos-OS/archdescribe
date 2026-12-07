@@ -1,4 +1,6 @@
-# archdescribe
+<p align="center"><img src="./logo.svg" width="128" height="128" alt="archdescribe logo" /></p>
+
+<h1 align="center">archdescribe</h1>
 
 Reads a repository, discovers what happens when each entry point is called (`POST /orders -> INSERT orders -> PUBLISH OrderPlaced`) and writes it as architecture diagrams. The code gives the structure (which function calls which); short comments next to the code say what it does to other systems. The tool knows no library. Deterministic, no LLM.
 
