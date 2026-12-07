@@ -13,15 +13,16 @@ import (
 	"github.com/kasir-barati/archdescribe/internal/model"
 )
 
-const (
-	// Version is the version of the tool, not of the extracted files.
-	// TODO: when the tool moves to its own repository, set it at build time
-	// with -ldflags "-X github.com/kasir-barati/archdescribe.Version=..."
-	// (which needs a var instead of a const) from its release version.
-	Version = "0.1.0"
-	// DefaultConfig is the configuration file read when none is named.
-	DefaultConfig = "archdescribe.yaml"
-)
+// DefaultConfig is the configuration file read when none is named.
+const DefaultConfig = "archdescribe.yaml"
+
+// Version is the version of the tool, not of the extracted files. It has no
+// default: the build sets it with
+// -ldflags "-X github.com/kasir-barati/archdescribe.Version=..." and the
+// binary refuses to run without it.
+//
+//nolint:gochecknoglobals // set by the linker
+var Version string
 
 var errUnknownOutput = errors.New("no output uses the format")
 

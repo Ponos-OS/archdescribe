@@ -1,0 +1,12 @@
+{
+  "name": "archdescribe-dev",
+  "private": true,
+  "description": "Development tools of archdescribe, installed by task init",
+  "scripts": {
+    "lint": "ast-grep scan"
+  },
+  "devDependencies": {
+    "@ast-grep/cli": "0.51.3"
+  },
+  "packageManager": "pnpm@11.20.0"
+}

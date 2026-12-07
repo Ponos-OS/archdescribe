@@ -63,7 +63,11 @@ func TestBuildViewsListsTheCallerThenEachOperationInCallOrder(t *testing.T) {
 		Flows: []model.Flow{{
 			EntryPoint: "CONSUME Receipts",
 			Operations: []model.Operation{
-				{Kind: model.BrokerConsume, Target: "Receipts", System: "RabbitMQ"},
+				{
+					Kind:   model.BrokerConsume,
+					Target: "Receipts",
+					System: "RabbitMQ",
+				},
 			},
 		}},
 	}}}
@@ -98,22 +102,56 @@ func TestBuildViewsKeepsOnlyFlowsThatCrossABoundaryOrAreMarked(t *testing.T) {
 	extracted := model.Extracted{Services: []model.Service{{
 		Name: "orders-api",
 		EntryPoints: []model.EntryPoint{
-			{ID: "GET /orders", Method: "GET", Path: "/orders", Handler: "list_orders"},
-			{ID: "GET /orders/{id}", Method: "GET", Path: "/orders/{id}", Handler: "get_order", Location: model.Location{File: file}},
-			{ID: "POST /orders", Method: "POST", Path: "/orders", Handler: "place_order"},
+			{
+				ID:      "GET /orders",
+				Method:  "GET",
+				Path:    "/orders",
+				Handler: "list_orders",
+			},
+			{
+				ID:       "GET /orders/{id}",
+				Method:   "GET",
+				Path:     "/orders/{id}",
+				Handler:  "get_order",
+				Location: model.Location{File: file},
+			},
+			{
+				ID:      "POST /orders",
+				Method:  "POST",
+				Path:    "/orders",
+				Handler: "place_order",
+			},
 		},
 		Flows: []model.Flow{
 			{
 				EntryPoint: "GET /orders",
-				Operations: []model.Operation{{Kind: model.DBRead, Target: "orders", System: "PostgreSQL"}},
+				Operations: []model.Operation{
+					{
+						Kind:   model.DBRead,
+						Target: "orders",
+						System: "PostgreSQL",
+					},
+				},
 			},
 			{
 				EntryPoint: "GET /orders/{id}",
-				Operations: []model.Operation{{Kind: model.DBRead, Target: "orders", System: "PostgreSQL"}},
+				Operations: []model.Operation{
+					{
+						Kind:   model.DBRead,
+						Target: "orders",
+						System: "PostgreSQL",
+					},
+				},
 			},
 			{
 				EntryPoint: "POST /orders",
-				Operations: []model.Operation{{Kind: model.BrokerPublish, Target: "Receipts", System: "RabbitMQ"}},
+				Operations: []model.Operation{
+					{
+						Kind:   model.BrokerPublish,
+						Target: "Receipts",
+						System: "RabbitMQ",
+					},
+				},
 			},
 		},
 		Comments: []model.Comment{{
@@ -126,7 +164,8 @@ func TestBuildViewsKeepsOnlyFlowsThatCrossABoundaryOrAreMarked(t *testing.T) {
 
 	got := c4.BuildViews(extracted)
 
-	var ids, titles []string
+	ids := make([]string, 0, len(got))
+	titles := make([]string, 0, len(got))
 	for _, view := range got {
 		ids = append(ids, view.ID)
 		titles = append(titles, view.Title)

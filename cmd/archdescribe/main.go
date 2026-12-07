@@ -16,6 +16,12 @@ import (
 )
 
 func main() {
+	if archdescribe.Version == "" {
+		fmt.Fprintln(os.Stderr, "archdescribe: built without a version, "+
+			`set it with -ldflags "-X github.com/kasir-barati/archdescribe.Version=<version>"`)
+		os.Exit(1)
+	}
+
 	if err := run(os.Args[1:], os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

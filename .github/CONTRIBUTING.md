@@ -3,13 +3,27 @@
 ## Quick start
 
 ```sh
-task test             # unit tests
-task lint:check       # golangci-lint and ast-grep, changes nothing
-task lint             # the same, applying fixes and formatting
-task test:integration # LIKEC4_BIN=<likec4> task test:integration
+task list
 ```
 
 Dependencies point one way, which depguard enforces in `.golangci.yml`: `model` imports nothing of the tool, `emit` and `config` import only `model` and nothing else of the tool, and `cmd` goes through the root package. Registries are values built in `cmd/archdescribe`; nothing registers itself in `init`.
+
+## Releasing
+
+Every push to `main` runs `.github/workflows/release.yml`. It lints first, and its `check_release` job decides whether anything is released. [svu](https://github.com/caarlos0/svu) reads the conventional commits since the last tag: `fix:` bumps the patch, `feat:` the minor, `!` or a `BREAKING CHANGE` footer the major; `docs:`, `chore:` and the like release nothing. Only when a bump is due does the `release` job run: it tags the commit, GoReleaser builds the binaries for linux and macOS (amd64, arm64) and windows (amd64) and writes the changelog of the GitHub release from the commit messages, and the binaries are kept as the `dist` artifact of the run.
+
+Each registry has its own workflow that starts when `Release` ends and publishes only if that run left a `dist` artifact: `publish-pypi.yml` wraps the binaries into one wheel per platform with `packaging/pypi/build_wheels.py` and uploads them. A new registry is a new workflow of the same shape.
+
+The version comes only from the tag, through `-ldflags` (`archdescribe.Version` has no default). A binary built without it refuses to run, and the release fails if the built binary does not report the version of the tag. The Taskfile passes `0.0.0-dev` to `task build` and the test tasks; a plain `go test ./...` fails for the same reason.
+
+One-time setup: add `archdescribe` as a [pending trusted publisher](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/) on PyPI (repository `kasir-barati/archdescribe`, workflow `publish-pypi.yml`, environment `pypi`) and create the `pypi` environment in the repository settings. npm is planned in [PUBLISHING_NPM.md](PUBLISHING_NPM.md).
+
+To try the release without publishing anything, from a commit with a tag behind it:
+
+```sh
+go run github.com/goreleaser/goreleaser/v2@v2.20.5 release --snapshot --clean
+python3 packaging/pypi/build_wheels.py --version 0.0.0
+```
 
 ## Design and code philosophy
 

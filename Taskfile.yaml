@@ -1,38 +1,42 @@
 version: "3"
 
+vars:
+  VERSION_FLAG: -ldflags "-X github.com/kasir-barati/archdescribe.Version=0.0.0-dev"
+
 tasks:
   init:
     desc: Initializes the project
     cmds:
       - go mod download
       - go mod download -modfile=tools/go.mod
+      - pnpm install --frozen-lockfile
       - go tool -modfile=tools/go.mod lefthook install
   build:
     desc: Build the binary
-    cmd: go build -o bin/archdescribe ./cmd/archdescribe
+    cmd: go build {{.VERSION_FLAG}} -o bin/archdescribe ./cmd/archdescribe
   lint:check:
     desc: Check formatting and lint without changing files
     cmd: |
       status=0
       go tool -modfile=tools/go.mod golangci-lint run || status=1
-      npx --no-install ast-grep scan || status=1
+      pnpm lint || status=1
       exit $status
   lint:
     desc: Apply lint fixes and formatting
     cmd: |
       status=0
       go tool -modfile=tools/go.mod golangci-lint run --fix || status=1
-      npx --no-install ast-grep scan || status=1
+      pnpm lint || status=1
       exit $status
   test:
     desc: Run unit tests
-    cmd: go test -v ./...
+    cmd: go test {{.VERSION_FLAG}} -v ./...
   test:integration:
     desc: Validate the golden project with LikeC4 (LIKEC4_BIN is the likec4 executable)
-    cmd: go test -tags integration ./tests/...
+    cmd: go test {{.VERSION_FLAG}} -tags integration ./tests/...
   test:race:
     desc: Run tests with the race detector (detecting stuff like concurrent appends to a shared slice without a mutex)
-    cmd: go test -race ./...
+    cmd: go test {{.VERSION_FLAG}} -race ./...
   test:detect:leaks:
     desc: Run each test on its own to find the one that leaks a goroutine
     silent: true
@@ -43,7 +47,7 @@ tasks:
       dirs=$(go list -f '{{"{{.Dir}}"}}' ./...)
       for dir in $dirs; do
         rm -f "$tmp/pkg.test"
-        if ! out=$(go test -c -o "$tmp/pkg.test" "$dir" 2>&1); then
+        if ! out=$(go test -c {{.VERSION_FLAG}} -o "$tmp/pkg.test" "$dir" 2>&1); then
           echo "$out"
           status=1
           continue

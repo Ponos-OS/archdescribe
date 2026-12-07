@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"go.uber.org/goleak"
+
+	"github.com/kasir-barati/archdescribe"
 )
 
 func TestMain(m *testing.M) {
@@ -19,7 +21,7 @@ func TestVersionPrintsTheToolTheExtractedFilesAndTheFormats(t *testing.T) {
 
 	err := run([]string{"version"}, &out)
 
-	want := "archdescribe 0.1.0\nformats: c4\n"
+	want := "archdescribe " + archdescribe.Version + "\nformats: c4\n"
 	if err != nil || out.String() != want {
 		t.Errorf("output = %q, err = %v, want %q", out.String(), err, want)
 	}
