@@ -4,7 +4,7 @@ import (
 	"slices"
 	"sort"
 
-	"github.com/kasir-barati/archdescribe/internal/model"
+	"github.com/Ponos-OS/archdescribe/internal/model"
 )
 
 // Declared is what the comments of one file say.

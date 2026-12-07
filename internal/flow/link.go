@@ -3,7 +3,7 @@ package flow
 import (
 	"strings"
 
-	"github.com/kasir-barati/archdescribe/internal/model"
+	"github.com/Ponos-OS/archdescribe/internal/model"
 )
 
 // Link ties each publish of a queue to the entry point that consumes the

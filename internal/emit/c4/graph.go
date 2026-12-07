@@ -7,8 +7,8 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/kasir-barati/archdescribe/internal/emit"
-	"github.com/kasir-barati/archdescribe/internal/model"
+	"github.com/Ponos-OS/archdescribe/internal/emit"
+	"github.com/Ponos-OS/archdescribe/internal/model"
 )
 
 type element struct {

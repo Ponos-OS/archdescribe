@@ -6,7 +6,7 @@ import (
 
 	"go.uber.org/goleak"
 
-	"github.com/kasir-barati/archdescribe/internal/emit"
+	"github.com/Ponos-OS/archdescribe/internal/emit"
 )
 
 func TestMain(m *testing.M) {

@@ -1,6 +1,6 @@
 package c4
 
-import "github.com/kasir-barati/archdescribe/internal/model"
+import "github.com/Ponos-OS/archdescribe/internal/model"
 
 const callerID = "caller"
 

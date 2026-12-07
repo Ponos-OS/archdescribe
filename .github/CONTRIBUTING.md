@@ -16,7 +16,7 @@ Each registry has its own workflow that starts when `Release` ends and publishes
 
 The version comes only from the tag, through `-ldflags` (`archdescribe.Version` has no default). A binary built without it refuses to run, and the release fails if the built binary does not report the version of the tag. The Taskfile passes `0.0.0-dev` to `task build` and the test tasks; a plain `go test ./...` fails for the same reason.
 
-One-time setup: add `archdescribe` as a [pending trusted publisher](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/) on PyPI (repository `kasir-barati/archdescribe`, workflow `publish-pypi.yml`, environment `pypi`) and create the `pypi` environment in the repository settings. npm is planned in [PUBLISHING_NPM.md](PUBLISHING_NPM.md).
+One-time setup: add `archdescribe` as a [pending trusted publisher](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/) on PyPI (repository `Ponos-OS/archdescribe`, workflow `publish-pypi.yml`, environment `pypi`) and create the `pypi` environment in the repository settings. npm is planned in [PUBLISHING_NPM.md](PUBLISHING_NPM.md).
 
 To try the release without publishing anything, from a commit with a tag behind it:
 

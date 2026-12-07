@@ -9,12 +9,12 @@ import (
 
 	"go.uber.org/goleak"
 
-	"github.com/kasir-barati/archdescribe"
-	"github.com/kasir-barati/archdescribe/internal/emit"
-	"github.com/kasir-barati/archdescribe/internal/emit/c4"
-	"github.com/kasir-barati/archdescribe/internal/lang"
-	"github.com/kasir-barati/archdescribe/internal/lang/python"
-	"github.com/kasir-barati/archdescribe/internal/model"
+	"github.com/Ponos-OS/archdescribe"
+	"github.com/Ponos-OS/archdescribe/internal/emit"
+	"github.com/Ponos-OS/archdescribe/internal/emit/c4"
+	"github.com/Ponos-OS/archdescribe/internal/lang"
+	"github.com/Ponos-OS/archdescribe/internal/lang/python"
+	"github.com/Ponos-OS/archdescribe/internal/model"
 )
 
 func TestMain(m *testing.M) {

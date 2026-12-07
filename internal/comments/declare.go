@@ -3,7 +3,7 @@ package comments
 import (
 	"strings"
 
-	"github.com/kasir-barati/archdescribe/internal/model"
+	"github.com/Ponos-OS/archdescribe/internal/model"
 )
 
 // validateDoes checks a does: one kind of operation with its target, the

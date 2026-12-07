@@ -1,4 +1,4 @@
-module github.com/kasir-barati/archdescribe
+module github.com/Ponos-OS/archdescribe
 
 go 1.26.0
 

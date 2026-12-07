@@ -5,7 +5,7 @@ package emit
 import (
 	"slices"
 
-	"github.com/kasir-barati/archdescribe/internal/model"
+	"github.com/Ponos-OS/archdescribe/internal/model"
 )
 
 // OptionError is one option a format does not accept.

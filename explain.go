@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/kasir-barati/archdescribe/internal/flow"
-	"github.com/kasir-barati/archdescribe/internal/model"
+	"github.com/Ponos-OS/archdescribe/internal/flow"
+	"github.com/Ponos-OS/archdescribe/internal/model"
 )
 
 var errNoEntryPoint = errors.New("no entry point has the id")

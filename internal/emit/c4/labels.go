@@ -1,6 +1,6 @@
 package c4
 
-import "github.com/kasir-barati/archdescribe/internal/model"
+import "github.com/Ponos-OS/archdescribe/internal/model"
 
 func verbs() map[model.OperationKind]string {
 	return map[model.OperationKind]string{

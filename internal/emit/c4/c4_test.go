@@ -8,8 +8,8 @@ import (
 
 	"go.uber.org/goleak"
 
-	"github.com/kasir-barati/archdescribe/internal/emit/c4"
-	"github.com/kasir-barati/archdescribe/internal/model"
+	"github.com/Ponos-OS/archdescribe/internal/emit/c4"
+	"github.com/Ponos-OS/archdescribe/internal/model"
 )
 
 func TestMain(m *testing.M) {

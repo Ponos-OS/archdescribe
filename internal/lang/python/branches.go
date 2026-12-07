@@ -3,7 +3,7 @@ package python
 import (
 	"github.com/odvcencio/gotreesitter"
 
-	"github.com/kasir-barati/archdescribe/internal/model"
+	"github.com/Ponos-OS/archdescribe/internal/model"
 )
 
 const (

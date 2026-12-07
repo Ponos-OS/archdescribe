@@ -7,7 +7,7 @@ package check
 import (
 	"fmt"
 
-	"github.com/kasir-barati/archdescribe/internal/model"
+	"github.com/Ponos-OS/archdescribe/internal/model"
 )
 
 // Finding is one thing to fix, at a place in the source of a service.

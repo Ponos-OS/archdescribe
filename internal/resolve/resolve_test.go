@@ -7,9 +7,9 @@ import (
 
 	"go.uber.org/goleak"
 
-	"github.com/kasir-barati/archdescribe/internal/lang/python"
-	"github.com/kasir-barati/archdescribe/internal/model"
-	"github.com/kasir-barati/archdescribe/internal/resolve"
+	"github.com/Ponos-OS/archdescribe/internal/lang/python"
+	"github.com/Ponos-OS/archdescribe/internal/model"
+	"github.com/Ponos-OS/archdescribe/internal/resolve"
 )
 
 func TestMain(m *testing.M) {

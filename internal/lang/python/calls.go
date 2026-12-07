@@ -5,7 +5,7 @@ import (
 
 	"github.com/odvcencio/gotreesitter"
 
-	"github.com/kasir-barati/archdescribe/internal/model"
+	"github.com/Ponos-OS/archdescribe/internal/model"
 )
 
 func (e *extractor) call(node *gotreesitter.Node, sc scope) {

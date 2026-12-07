@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/kasir-barati/archdescribe/internal/emit"
+	"github.com/Ponos-OS/archdescribe/internal/emit"
 )
 
 const projectKey = "project"

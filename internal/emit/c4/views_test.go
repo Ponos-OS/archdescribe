@@ -4,8 +4,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/kasir-barati/archdescribe/internal/emit/c4"
-	"github.com/kasir-barati/archdescribe/internal/model"
+	"github.com/Ponos-OS/archdescribe/internal/emit/c4"
+	"github.com/Ponos-OS/archdescribe/internal/model"
 )
 
 func TestBuildViewsListsTheCallerThenEachOperationInCallOrder(t *testing.T) {

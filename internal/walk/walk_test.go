@@ -13,7 +13,7 @@ import (
 
 	"go.uber.org/goleak"
 
-	"github.com/kasir-barati/archdescribe/internal/walk"
+	"github.com/Ponos-OS/archdescribe/internal/walk"
 )
 
 func TestMain(m *testing.M) {

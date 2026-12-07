@@ -1,7 +1,7 @@
 version: "3"
 
 vars:
-  VERSION_FLAG: -ldflags "-X github.com/kasir-barati/archdescribe.Version=0.0.0-dev"
+  VERSION_FLAG: -ldflags "-X github.com/Ponos-OS/archdescribe.Version=0.0.0-dev"
 
 tasks:
   init:

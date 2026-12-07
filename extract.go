@@ -9,14 +9,14 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/kasir-barati/archdescribe/internal/check"
-	"github.com/kasir-barati/archdescribe/internal/comments"
-	"github.com/kasir-barati/archdescribe/internal/config"
-	"github.com/kasir-barati/archdescribe/internal/flow"
-	"github.com/kasir-barati/archdescribe/internal/lang"
-	"github.com/kasir-barati/archdescribe/internal/model"
-	"github.com/kasir-barati/archdescribe/internal/resolve"
-	"github.com/kasir-barati/archdescribe/internal/walk"
+	"github.com/Ponos-OS/archdescribe/internal/check"
+	"github.com/Ponos-OS/archdescribe/internal/comments"
+	"github.com/Ponos-OS/archdescribe/internal/config"
+	"github.com/Ponos-OS/archdescribe/internal/flow"
+	"github.com/Ponos-OS/archdescribe/internal/lang"
+	"github.com/Ponos-OS/archdescribe/internal/model"
+	"github.com/Ponos-OS/archdescribe/internal/resolve"
+	"github.com/Ponos-OS/archdescribe/internal/walk"
 )
 
 var (

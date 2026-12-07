@@ -6,7 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/kasir-barati/archdescribe"
+	"github.com/Ponos-OS/archdescribe"
 )
 
 var errChecksFailed = errors.New("the check failed")

@@ -126,7 +126,7 @@ linters:
           allow:
             - $gostd
             - go.uber.org/goleak
-            - github.com/kasir-barati/archdescribe/internal/model
+            - github.com/Ponos-OS/archdescribe/internal/model
         config:
           list-mode: original
           files: ["**/internal/config/**"]
@@ -135,31 +135,31 @@ linters:
             - go.yaml.in/yaml
             - github.com/bmatcuk/doublestar
             - go.uber.org/goleak
-            - github.com/kasir-barati/archdescribe/internal/config
+            - github.com/Ponos-OS/archdescribe/internal/config
         emit:
           list-mode: original
           files: ["**/internal/emit/*.go"]
           allow:
             - $gostd
             - go.uber.org/goleak
-            - github.com/kasir-barati/archdescribe/internal/model
-            - github.com/kasir-barati/archdescribe/internal/emit
+            - github.com/Ponos-OS/archdescribe/internal/model
+            - github.com/Ponos-OS/archdescribe/internal/emit
         emit-c4:
           list-mode: original
           files: ["**/internal/emit/c4/**"]
           allow:
             - $gostd
             - go.uber.org/goleak
-            - github.com/kasir-barati/archdescribe/internal/model
-            - github.com/kasir-barati/archdescribe/internal/emit
+            - github.com/Ponos-OS/archdescribe/internal/model
+            - github.com/Ponos-OS/archdescribe/internal/emit
         lang:
           list-mode: original
           files: ["**/internal/lang/*.go"]
           allow:
             - $gostd
             - go.uber.org/goleak
-            - github.com/kasir-barati/archdescribe/internal/model
-            - github.com/kasir-barati/archdescribe/internal/lang
+            - github.com/Ponos-OS/archdescribe/internal/model
+            - github.com/Ponos-OS/archdescribe/internal/lang
         lang-python:
           list-mode: original
           files: ["**/internal/lang/python/**"]
@@ -167,8 +167,8 @@ linters:
             - $gostd
             - go.uber.org/goleak
             - github.com/odvcencio/gotreesitter
-            - github.com/kasir-barati/archdescribe/internal/model
-            - github.com/kasir-barati/archdescribe/internal/lang/python
+            - github.com/Ponos-OS/archdescribe/internal/model
+            - github.com/Ponos-OS/archdescribe/internal/lang/python
         walk:
           list-mode: original
           files: ["**/internal/walk/**"]
@@ -177,94 +177,94 @@ linters:
             - go.uber.org/goleak
             - github.com/bmatcuk/doublestar
             - github.com/go-git/go-git/v5/plumbing/format/gitignore
-            - github.com/kasir-barati/archdescribe/internal/walk
+            - github.com/Ponos-OS/archdescribe/internal/walk
         comments:
           list-mode: original
           files: ["**/internal/comments/*.go", "!$test"]
           allow:
             - $gostd
-            - github.com/kasir-barati/archdescribe/internal/model
+            - github.com/Ponos-OS/archdescribe/internal/model
         comments-test:
           list-mode: original
           files: ["**/internal/comments/*_test.go"]
           allow:
             - $gostd
             - go.uber.org/goleak
-            - github.com/kasir-barati/archdescribe/internal/comments
-            - github.com/kasir-barati/archdescribe/internal/lang/python
-            - github.com/kasir-barati/archdescribe/internal/model
+            - github.com/Ponos-OS/archdescribe/internal/comments
+            - github.com/Ponos-OS/archdescribe/internal/lang/python
+            - github.com/Ponos-OS/archdescribe/internal/model
         check:
           list-mode: original
           files: ["**/internal/check/*.go", "!$test"]
           allow:
             - $gostd
-            - github.com/kasir-barati/archdescribe/internal/model
+            - github.com/Ponos-OS/archdescribe/internal/model
         check-test:
           list-mode: original
           files: ["**/internal/check/*_test.go"]
           allow:
             - $gostd
             - go.uber.org/goleak
-            - github.com/kasir-barati/archdescribe/internal/check
-            - github.com/kasir-barati/archdescribe/internal/model
+            - github.com/Ponos-OS/archdescribe/internal/check
+            - github.com/Ponos-OS/archdescribe/internal/model
         flow:
           list-mode: original
           files: ["**/internal/flow/*.go", "!$test"]
           allow:
             - $gostd
-            - github.com/kasir-barati/archdescribe/internal/model
-            - github.com/kasir-barati/archdescribe/internal/resolve
+            - github.com/Ponos-OS/archdescribe/internal/model
+            - github.com/Ponos-OS/archdescribe/internal/resolve
         flow-test:
           list-mode: original
           files: ["**/internal/flow/*_test.go"]
           allow:
             - $gostd
             - go.uber.org/goleak
-            - github.com/kasir-barati/archdescribe/internal/comments
-            - github.com/kasir-barati/archdescribe/internal/flow
-            - github.com/kasir-barati/archdescribe/internal/lang/python
-            - github.com/kasir-barati/archdescribe/internal/model
-            - github.com/kasir-barati/archdescribe/internal/resolve
+            - github.com/Ponos-OS/archdescribe/internal/comments
+            - github.com/Ponos-OS/archdescribe/internal/flow
+            - github.com/Ponos-OS/archdescribe/internal/lang/python
+            - github.com/Ponos-OS/archdescribe/internal/model
+            - github.com/Ponos-OS/archdescribe/internal/resolve
         resolve:
           list-mode: original
           files: ["**/internal/resolve/**", "!$test"]
           allow:
             - $gostd
-            - github.com/kasir-barati/archdescribe/internal/model
-            - github.com/kasir-barati/archdescribe/internal/resolve
+            - github.com/Ponos-OS/archdescribe/internal/model
+            - github.com/Ponos-OS/archdescribe/internal/resolve
         resolve-test:
           list-mode: original
           files: ["**/internal/resolve/*_test.go"]
           allow:
             - $gostd
             - go.uber.org/goleak
-            - github.com/kasir-barati/archdescribe/internal/lang/python
-            - github.com/kasir-barati/archdescribe/internal/model
-            - github.com/kasir-barati/archdescribe/internal/resolve
+            - github.com/Ponos-OS/archdescribe/internal/lang/python
+            - github.com/Ponos-OS/archdescribe/internal/model
+            - github.com/Ponos-OS/archdescribe/internal/resolve
         root:
           list-mode: original
           files: ["**/tools/archdescribe/*.go", "!$test"]
           allow:
             - $gostd
-            - github.com/kasir-barati/archdescribe/internal/check
-            - github.com/kasir-barati/archdescribe/internal/comments
-            - github.com/kasir-barati/archdescribe/internal/config
-            - github.com/kasir-barati/archdescribe/internal/emit
-            - github.com/kasir-barati/archdescribe/internal/flow
-            - github.com/kasir-barati/archdescribe/internal/lang
-            - github.com/kasir-barati/archdescribe/internal/model
-            - github.com/kasir-barati/archdescribe/internal/resolve
-            - github.com/kasir-barati/archdescribe/internal/walk
+            - github.com/Ponos-OS/archdescribe/internal/check
+            - github.com/Ponos-OS/archdescribe/internal/comments
+            - github.com/Ponos-OS/archdescribe/internal/config
+            - github.com/Ponos-OS/archdescribe/internal/emit
+            - github.com/Ponos-OS/archdescribe/internal/flow
+            - github.com/Ponos-OS/archdescribe/internal/lang
+            - github.com/Ponos-OS/archdescribe/internal/model
+            - github.com/Ponos-OS/archdescribe/internal/resolve
+            - github.com/Ponos-OS/archdescribe/internal/walk
         root-test:
           list-mode: original
           files: ["**/tools/archdescribe/*_test.go"]
           allow:
             - $gostd
             - go.uber.org/goleak
-            - github.com/kasir-barati/archdescribe
-            - github.com/kasir-barati/archdescribe/internal/emit
-            - github.com/kasir-barati/archdescribe/internal/lang
-            - github.com/kasir-barati/archdescribe/internal/model
+            - github.com/Ponos-OS/archdescribe
+            - github.com/Ponos-OS/archdescribe/internal/emit
+            - github.com/Ponos-OS/archdescribe/internal/lang
+            - github.com/Ponos-OS/archdescribe/internal/model
         cmd:
           list-mode: original
           files: ["**/cmd/**"]
@@ -272,14 +272,14 @@ linters:
             - $gostd
             - go.uber.org/goleak
             - github.com/spf13/cobra
-            - github.com/kasir-barati/archdescribe
-            - github.com/kasir-barati/archdescribe/internal/lang
-            - github.com/kasir-barati/archdescribe/internal/emit
-            - github.com/kasir-barati/archdescribe/internal/emit/c4
+            - github.com/Ponos-OS/archdescribe
+            - github.com/Ponos-OS/archdescribe/internal/lang
+            - github.com/Ponos-OS/archdescribe/internal/emit
+            - github.com/Ponos-OS/archdescribe/internal/emit/c4
           deny:
-            - pkg: github.com/kasir-barati/archdescribe/internal/config
+            - pkg: github.com/Ponos-OS/archdescribe/internal/config
               desc: cmd goes through the root package
-            - pkg: github.com/kasir-barati/archdescribe/internal/model
+            - pkg: github.com/Ponos-OS/archdescribe/internal/model
               desc: cmd goes through the root package
         integration-tests:
           list-mode: original
@@ -444,4 +444,4 @@ formatters:
       max-len: 80
     goimports:
       local-prefixes:
-        - github.com/kasir-barati/archdescribe
+        - github.com/Ponos-OS/archdescribe

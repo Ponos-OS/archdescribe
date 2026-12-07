@@ -1,6 +1,6 @@
 package c4
 
-import "github.com/kasir-barati/archdescribe/internal/model"
+import "github.com/Ponos-OS/archdescribe/internal/model"
 
 // The functions below expose internals to the tests in package c4_test only.
 

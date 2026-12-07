@@ -6,7 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/kasir-barati/archdescribe"
+	"github.com/Ponos-OS/archdescribe"
 )
 
 func newVersionCommand(tool archdescribe.Tool) *cobra.Command {

@@ -9,8 +9,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/kasir-barati/archdescribe/internal/model"
-	"github.com/kasir-barati/archdescribe/internal/resolve"
+	"github.com/Ponos-OS/archdescribe/internal/model"
+	"github.com/Ponos-OS/archdescribe/internal/resolve"
 )
 
 const (

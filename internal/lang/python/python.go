@@ -8,7 +8,7 @@ import (
 	"github.com/odvcencio/gotreesitter"
 	grammar "github.com/odvcencio/gotreesitter/grammars/python"
 
-	"github.com/kasir-barati/archdescribe/internal/model"
+	"github.com/Ponos-OS/archdescribe/internal/model"
 )
 
 type Parser struct {

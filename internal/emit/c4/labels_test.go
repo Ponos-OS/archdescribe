@@ -3,8 +3,8 @@ package c4_test
 import (
 	"testing"
 
-	"github.com/kasir-barati/archdescribe/internal/emit/c4"
-	"github.com/kasir-barati/archdescribe/internal/model"
+	"github.com/Ponos-OS/archdescribe/internal/emit/c4"
+	"github.com/Ponos-OS/archdescribe/internal/model"
 )
 
 func TestEveryOperationKindHasAVerb(t *testing.T) {

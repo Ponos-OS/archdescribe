@@ -6,11 +6,11 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/kasir-barati/archdescribe/internal/config"
-	"github.com/kasir-barati/archdescribe/internal/emit"
-	"github.com/kasir-barati/archdescribe/internal/flow"
-	"github.com/kasir-barati/archdescribe/internal/lang"
-	"github.com/kasir-barati/archdescribe/internal/model"
+	"github.com/Ponos-OS/archdescribe/internal/config"
+	"github.com/Ponos-OS/archdescribe/internal/emit"
+	"github.com/Ponos-OS/archdescribe/internal/flow"
+	"github.com/Ponos-OS/archdescribe/internal/lang"
+	"github.com/Ponos-OS/archdescribe/internal/model"
 )
 
 // DefaultConfig is the configuration file read when none is named.
@@ -18,7 +18,7 @@ const DefaultConfig = "archdescribe.yaml"
 
 // Version is the version of the tool, not of the extracted files. It has no
 // default: the build sets it with
-// -ldflags "-X github.com/kasir-barati/archdescribe.Version=..." and the
+// -ldflags "-X github.com/Ponos-OS/archdescribe.Version=..." and the
 // binary refuses to run without it.
 //
 //nolint:gochecknoglobals // set by the linker

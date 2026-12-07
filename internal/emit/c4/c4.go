@@ -3,8 +3,8 @@
 package c4
 
 import (
-	"github.com/kasir-barati/archdescribe/internal/emit"
-	"github.com/kasir-barati/archdescribe/internal/model"
+	"github.com/Ponos-OS/archdescribe/internal/emit"
+	"github.com/Ponos-OS/archdescribe/internal/model"
 )
 
 const format = "c4"

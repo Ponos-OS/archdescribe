@@ -5,7 +5,7 @@ package lang
 import (
 	"slices"
 
-	"github.com/kasir-barati/archdescribe/internal/model"
+	"github.com/Ponos-OS/archdescribe/internal/model"
 )
 
 // Parser reads the files of one language. It is safe for concurrent use.

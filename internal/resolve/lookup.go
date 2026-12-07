@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/kasir-barati/archdescribe/internal/model"
+	"github.com/Ponos-OS/archdescribe/internal/model"
 )
 
 type entityKind int

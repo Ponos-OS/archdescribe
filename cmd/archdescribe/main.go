@@ -8,17 +8,17 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/kasir-barati/archdescribe"
-	"github.com/kasir-barati/archdescribe/internal/emit"
-	"github.com/kasir-barati/archdescribe/internal/emit/c4"
-	"github.com/kasir-barati/archdescribe/internal/lang"
-	"github.com/kasir-barati/archdescribe/internal/lang/python"
+	"github.com/Ponos-OS/archdescribe"
+	"github.com/Ponos-OS/archdescribe/internal/emit"
+	"github.com/Ponos-OS/archdescribe/internal/emit/c4"
+	"github.com/Ponos-OS/archdescribe/internal/lang"
+	"github.com/Ponos-OS/archdescribe/internal/lang/python"
 )
 
 func main() {
 	if archdescribe.Version == "" {
 		fmt.Fprintln(os.Stderr, "archdescribe: built without a version, "+
-			`set it with -ldflags "-X github.com/kasir-barati/archdescribe.Version=<version>"`)
+			`set it with -ldflags "-X github.com/Ponos-OS/archdescribe.Version=<version>"`)
 		os.Exit(1)
 	}
 

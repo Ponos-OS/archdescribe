@@ -1,4 +1,4 @@
-module github.com/kasir-barati/archdescribe/tools
+module github.com/Ponos-OS/archdescribe/tools
 
 go 1.26.6
 

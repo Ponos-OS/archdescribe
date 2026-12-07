@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kasir-barati/archdescribe/internal/config"
+	"github.com/Ponos-OS/archdescribe/internal/config"
 )
 
 const validFile = `version: 1

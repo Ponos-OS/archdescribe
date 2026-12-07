@@ -3,7 +3,7 @@ package python
 import (
 	"github.com/odvcencio/gotreesitter"
 
-	"github.com/kasir-barati/archdescribe/internal/model"
+	"github.com/Ponos-OS/archdescribe/internal/model"
 )
 
 func (e *extractor) decorated(node *gotreesitter.Node, sc scope) {
