@@ -35,7 +35,7 @@ outputs:
       project: shop
 
 ignore:
-  - "**/migrations/**"
+  - '**/migrations/**'
 
 unresolved: warn
 

@@ -39,7 +39,9 @@ def record_line(path: str, data: bytes) -> str:
     return f"{path},sha256={digest},{len(data)}"
 
 
-def build_wheel(name: str, version: str, binary: Path, goos: str, goarch: str, out: Path) -> Path:
+def build_wheel(
+    name: str, version: str, binary: Path, goos: str, goarch: str, out: Path
+) -> Path:
     tag = PLATFORM_TAGS[(goos, goarch)]
     dist_info = f"{name}-{version}.dist-info"
     script = f"{name}-{version}.data/scripts/{binary.name}"
@@ -101,7 +103,9 @@ def main() -> None:
         key = (artifact["goos"], artifact["goarch"])
         if key not in PLATFORM_TAGS:
             raise SystemExit(f"no wheel platform tag for {key[0]}/{key[1]}")
-        wheel_path = build_wheel(name, args.version, Path(artifact["path"]), *key, args.out)
+        wheel_path = build_wheel(
+            name, args.version, Path(artifact["path"]), *key, args.out
+        )
         built.add(key)
         print(wheel_path)
     missing = set(PLATFORM_TAGS) - built

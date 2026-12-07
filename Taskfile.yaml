@@ -1,6 +1,8 @@
 version: "3"
 
 vars:
+  PRETTIER: pnpm dlx prettier@3.10.2
+  RUFF: uvx ruff@0.17.6
   VERSION_FLAG: -ldflags "-X github.com/Ponos-OS/archdescribe.Version=0.0.0-dev"
 
 tasks:
@@ -14,8 +16,21 @@ tasks:
   build:
     desc: Build the binary
     cmd: go build {{.VERSION_FLAG}} -o bin/archdescribe ./cmd/archdescribe
+  format:
+    desc: Format Markdown, JSON, YAML with prettier and Python with ruff
+    cmds:
+      - "{{.PRETTIER}} --write ."
+      - "{{.RUFF}} format ."
+  format:check:
+    desc: Fail if prettier or ruff would change any file
+    cmd: |
+      status=0
+      {{.PRETTIER}} --check . || status=1
+      {{.RUFF}} format --check . || status=1
+      exit $status
   lint:check:
     desc: Check formatting and lint without changing files
+    deps: [format:check]
     cmd: |
       status=0
       go tool -modfile=tools/go.mod golangci-lint run || status=1
@@ -23,6 +38,7 @@ tasks:
       exit $status
   lint:
     desc: Apply lint fixes and formatting
+    deps: [format]
     cmd: |
       status=0
       go tool -modfile=tools/go.mod golangci-lint run --fix || status=1

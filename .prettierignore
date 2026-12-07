@@ -1,0 +1,7 @@
+pnpm-lock.yaml
+internal/**/testdata
+tests
+node_modules
+bin
+dist
+__pycache__
