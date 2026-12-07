@@ -1,6 +1,6 @@
 module github.com/Ponos-OS/archdescribe
 
-go 1.26.0
+go 1.26.6
 
 require (
 	github.com/bmatcuk/doublestar/v4 v4.10.7
